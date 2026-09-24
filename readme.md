@@ -45,8 +45,17 @@ del software y no presentan todavía resultados de variabilidad genética en tri
 
 Ejecutar los ejemplos desde la raíz del repositorio, en un entorno con `numpy`,
 `scipy`, `pandas`, `matplotlib`, `seaborn`, `pytwalk` y el módulo `pyplotfuncmc`
-disponibles. Las dos últimas dependencias no están incluidas en el repositorio;
-esta versión tampoco incluye un archivo de entorno o dependencias.
+disponibles. Esta versión no incluye un archivo de entorno o dependencias.
+
+- **`pytwalk`:** descargar la implementación para Python desde la
+  [página oficial de t-walk en CIMAT](https://www.cimat.mx/~jac/twalk/), que
+  incluye las instrucciones de instalación y un tutorial con ejemplos de uso.
+- **`pyplotfuncmc`:** módulo auxiliar no incluido en este repositorio.
+  `PHB_FvCB.py` importa su función `PlotSolnsMC` al cargar el archivo, por lo
+  que actualmente debe estar disponible incluso para ejecutar los ejemplos
+  mínimos. La función se usa en `PlotResult` para dibujar las bandas de
+  cuantiles y la mediana de curvas generadas con muestras de parámetros;
+  no interviene en el cálculo de la inferencia ni en la simulación de datos.
 
 El ejemplo carga la planta `P11L7C` y estima seis parámetros del modelo `GEX_014`.
 `ReadUriel` conserva las observaciones con CO₂ corregido entre 0 y 1500 y oxígeno
