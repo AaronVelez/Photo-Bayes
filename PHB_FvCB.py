@@ -1,0 +1,445 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Created on Thu Mar 19 11:19:32 2026
+
+@author: jac
+"""
+
+
+
+from numpy import argmin, sqrt, ones, c_, linspace, zeros
+from numpy import min as np_min
+from matplotlib.pylab import subplots, close, rcParams
+rcParams['font.size'] = 14.0
+
+from pyplotfuncmc import PlotSolnsMC
+from PhotoBayes import PhotoBayesModel, PhotoBayes
+
+
+
+
+class FvCB3(PhotoBayesModel):
+    """Farquhar–von Caemmerer–Berry biochemical model of C3 photosynthesis
+        This is the basic Canonical three-limitation FvCB structure,
+        see section 3.1 of the document.
+          
+       Is a derive class from PhotoBayesModel .
+       
+       par: (possible) list of parameters to be estimated.
+    """
+    def __init__(self, par = ['Gs', 'Kc', 'Ko', 'J', 'Vmax', 'Tp', 'Rd']):
+
+        self.info = "Generic FvCB3 model"
+        ### Sate and parameter information
+        ### References values for 25 C, taken from Busch et al, DOI: 10.1111/pce.14815
+        var_info = \
+            { 'A' : { 'name': r"$A$",          'supp': [ 0.0, 1000], 'ref_val': 200, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Net CO2 assimilation rate"},
+           'Phi2' : { 'name': r"$\Phi_{II}$",  'supp': [ 0.0,    1], 'ref_val': 0.5, 'units': "", 'info': "Effective quantum efficiency of PSII electron transport"},
+
+              'C' : { 'name': r"$C_c$",        'supp': [ 0.0, 1000], 'ref_val': 200, 'units': r"$\mu$mol CO$_2$ mol$^{-1}$ air", 'info': "Chloroplastic CO2 mole fraction"},
+              'I' : { 'name': r"$I_{inc}$",    'supp': [ 0.0, 2000], 'ref_val':1000, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Flux density of incident photosynthetically active radiation"},
+              'O' : { 'name': r"$O$",          'supp': [ 0.0,  300], 'ref_val':209.5,'units': r"mmol O$_2$ mol$^{−1}$ air", 'info': "Oxygen mole fraction"},
+              'T' : { 'name': r"$T$",          'supp': [   5,   45], 'ref_val':  25, 'units': r"C", 'info': "Leaf temperature"},
+
+             'Gs' : { 'name': r"$\Gamma^*$",   'supp': [ 0.0,  100], 'ref_val': 37.47, 'units': r"$\mu$mol CO$_2$ mol$^{-1}$ air", 'info': "CO2 compensation point in the absence of Rd"},
+             'Kc' : { 'name': r"$K_c$",        'supp': [ 250,  900], 'ref_val':404.9, 'units': r"$\mu$mol mol$^{-1}$", 'info': "Michaelis–Menten constant for CO2"},
+             'Ko' : { 'name': r"$K_o$",        'supp': [ 100,  500], 'ref_val':278.4, 'units': r"mmol mol$^{-1}$", 'info': "Michaelis–Menten constant for O2"},
+             'J0' : { 'name': r"$J_0$",        'supp': [ 0.0, 2000], 'ref_val': 100, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Potential rate of electron transport at a given light intensity"},
+            'Vmax': { 'name': r"$V_{cmax}$",   'supp': [50.0,  150], 'ref_val': 100, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Maximum rate of carboxylation by Rubisco"},
+             'Tp' : { 'name': r"$T_{p}$",      'supp': [ 0.0,   15], 'ref_val':  10, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Actual rate of triose phosphate utilisation"},
+             'Rd' : { 'name': r"$R_d$",        'supp': [-3.0,   10], 'ref_val':  -1, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Rate of respiratory CO2 release from the mitochondria"},
+            }
+        super().__init__( var_info=var_info, par=par)
+
+        ### Define and set up initial/fixed values for each parameter
+        ### These are all possible parameters
+        ### 'Gs', 'Kc', 'Ko', 'J', 'Vmax', 'Tp', 'Rd'
+        self.Gs   = self.var_info['Gs']['ref_val']
+        self.Kc   = self.var_info['Kc']['ref_val']
+        self.Ko   = self.var_info['Ko']['ref_val']
+        self.J0   = self.var_info['J0']['ref_val'] 
+        self.Vmax = self.var_info['Vmax']['ref_val']
+        self.Rd   = self.var_info['Rd']['ref_val']
+        self.Tp   = self.var_info['Tp']['ref_val']
+
+        ### References values for low and high Oxigen
+        self.Olo = 16.42
+        self.Ohi = 172.49
+                
+        ### Add a test for the support of each parameters        
+        for var in self.var_info.keys():
+            self.var_info[var]['s_test'] = lambda x: self.var_info[var]['supp'][0] <= x <= self.var_info[var]['supp'][1] 
+
+    
+    def Ac( self, C, O, Gs, Kc, Ko, Vmax, Rd):
+        """Generic FvCB3 model functions Ac, Aj, Ap."""
+        return (Vmax*(C - Gs))/(C + Kc*(1 + O/Ko)) - Rd
+
+    def Aj( self, C, O, Gs, J, Rd):
+        """Generic FvCB3 model functions Ac, Aj, Ap."""
+        return (J*(C - Gs))/(4*C + 8*Gs) - Rd
+    
+    def Ap( self, Tp, Rd):
+        """Generic FvCB3 model functions Ac, Aj, Ap."""
+        return 3*Tp - Rd
+    
+    def Phi2(self, C, I, O, J):
+        """Devide by I+0.1 to void problems near or at zero. """
+        return J/(I + 1e-6)
+
+        
+    def A( self, C, I, O, Gs, Kc, Ko, J, Vmax, Tp, Rd):
+        """Most be vectorized.
+           It is assumed that C, I, O are **always** 1D 
+           arrays of the same size.
+        """
+        Ac = self.Ac( C, O, Gs, Kc, Ko, Vmax, Rd)
+        n = Ac.shape[0]
+        Aj = self.Aj( C, O, Gs, J, Rd)
+        Ap = self.Ap( Tp, Rd)*ones(n)
+        return np_min( c_[Ac, Aj, Ap], axis=1)
+
+    def TempResponse( self, P25, E, T=25):
+        """Temperature response function, in centigrades, see Bernacchi et al. (1992), Table 1."""
+
+        # R gass constant (J mol^-1 K^-1), from scipy.constants import R above 
+        # ( K_C = 273.15 # Kelvin at 0 C ) 
+        # This expression is the same as P25*exp( (T-25)*E/((25+K_C)*R*(T+K_C)))
+        # in PhoTorch they use k25, which is P25 here and \Delta{H_a} which is here E
+        # and use excatly this expression, for TempResp_type = 1
+        return P25 * exp(E/R *(1/(25+K_C) - 1/(T+K_C)))
+
+    def Eval( self, C, I, O, T, x):
+        """This function has the same signature always and returns A and Phi2.
+            At this point, the dependency on T is not explicit, specific derived models
+            may have a dependency on T.
+        """
+        ### ['Gs', 'Kc', 'Ko', 'J', 'Vmax', 'Tp', 'Rd']
+        self.TranslatePars(x)
+        
+        Phi2 = self.Phi2(C, I, O, J=self.J)        
+
+        A = self.A(C, I, O, 
+           Gs=self.Gs, Kc=self.Kc, Ko=self.Ko, J=self.J0, 
+               Vmax=self.Vmax, Tp=self.Tp, Rd=self.Rd)
+
+        return A, Phi2
+
+    
+    def PlotResult( self, est, sample=None,
+                   T=25, Imax=2100, Cmin=0, Cmax=1300, LC_C=285, CC_I=1090, O=210, 
+                   color="black", med_col="red", q_color="blue", n=100, ax=None):
+        """Plot a Carbon curve in ax[0] and a Light curve in x[1] at the estimator est.
+           Plot the evolution of quatiles of the sample if plot_components=False,
+           and sample is not None
+           if plot_components=True, ignore sample and only plot the model at 
+           estimator est, adding each of the components Ac, Aj and Ap.
+        """
+        
+        if ax is None:
+            fig, ax = subplots( ncols=2, nrows=1, figsize=(12,5))
+        
+        self.TranslatePars(est)
+        
+        if sample is not None:
+            ssize=sample.shape[0]
+            solns=zeros(( ssize, n))
+        
+        Ones = ones(n)
+      
+        ### plot carbon curve
+        C = linspace( Cmin, Cmax, num=n)
+        E = self.Eval( C=C, I=CC_I*Ones, O=O*Ones, T=T, 
+                        x=est)[0]
+        ax[0].plot( C, E,  '-', color=color, 
+                 label=self.var_info['I']['name'] + "= %.1f " %CC_I + "(" + self.var_info['I']['units'] + ")")
+        if sample is not None:
+            for i in range(ssize):
+                solns[i,:] = self.Eval( C=C, I=CC_I*Ones, O=O*Ones, T=T, x=sample[i,:])[0]
+            PlotSolnsMC( C, solns, ax=ax[0], color=q_color, med_col=med_col)
+        ax[0].set_xlabel(self.var_info['C']['name'] + " (" + self.var_info['C']['units'] + ")")
+        ax[0].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
+        ax[0].legend(loc='lower right')
+        
+        ### plot light curve
+        I = linspace(0, Imax, num=n)
+        E = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, 
+                        x=est)[0]
+        ax[1].plot( I, E,  '-', color=color, 
+                 label=self.var_info['C']['name'] + "= %.1f " %LC_C + "(" + self.var_info['C']['units'] + ")")
+        if sample is not None:
+            for i in range(ssize):
+                solns[i,:] = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, x=sample[i,:])[0]
+            PlotSolnsMC( I, solns, ax=ax[1], color=q_color, med_col=med_col)
+        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['C']['units'] + ")")
+        ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
+        ax[1].legend(loc='lower right')
+
+        return ax
+
+
+
+def AnalyzePlantClassic( plant, Data, model, SimulateData=False, 
+                sel_A_I=True, sel_A_C=True, 
+                RefO=None, T_ref=25,
+                runMCMC=True, Ite=400_000, burn_in=50_000):
+    """ 
+        Analyze plant data with model assuming classic experiments:
+            sel_A_C: boolean numpy array with the carbon curve data selection. 
+            sel_A_I: boolean numpy array with the light curve data selection. 
+
+        return the PhotoBayes instance .
+    """        
+
+    
+    ### Open a PhotoBayes instance:
+    ### With T_ref 25 C and model GEX_014, then effectively there is no
+    ### temperature response and only P25 is used (i.e. E is not effectively used)
+    phb = PhotoBayes( Data, model=model, T_ref=T_ref)
+
+    if SimulateData:
+        A, Phi2, true_x = phb.SimData()
+        phb.SetData( A, Phi2, true_x=true_x)
+        sim = "_Sim"
+    else:
+        sim = ""
+    
+    if runMCMC:
+        ### run MCMC
+        phb.RunMCMC( T=Ite, burn_in=burn_in, fnam= plant + sim + "_Output.csv")
+    else: # read the MCMC from a file
+        fnam = plant + sim + "_Output.csv" 
+        print("Reading MCMC output from %s" %fnam)
+        phb.LoadMCMC(fnam = fnam)
+        
+    ### Do some plots
+    ### Plot all marginal posteriors of all parameters:
+    ### If SimulatedData = True, this adds a black mark
+    ### at true values:
+    ax_posts = phb.PlotAllPost(burn_in=burn_in, 
+                    kde=True, bw_adjust=2, fill=True, linewidth=2)
+
+    ### Bayes estimates:
+    ### MAP, Maximum of the posterior:
+    argmp = argmin(phb.ptw.Output[:,-1] )
+    mp = phb.ptw.Output[ argmp, :-1]
+    ### Posterior mean:
+    #pm = mean(phb.ptw.Output, axis=0)[:-1]
+            
+    _, ax3d = subplots(subplot_kw={"projection": "3d"}, figsize=(7.5,8))
+    ### Use the MAP as Bayes estimate, to make it directly comparable to photroch
+    est = mp
+    phb.PlotFit3D( x=est, ox='high', ax3d=ax3d)
+
+    ### PLot the projections, i.e. A_I and A_C curves
+    fig, ax = subplots(nrows=1,ncols=2, figsize=(12,5))
+    ### The model is evaluated at the data design point.
+    ### This joints the points witn a dashed line
+    phb.Plot_A_proj( x=est, ox='high', sel_A_I=sel_A_I, sel_A_C=sel_A_C,
+                    linestyle='--',
+                    ax=ax)
+    ### This only plots the points with *
+    phb.Plot_A_proj( x=est, ox='high', sel_A_I=sel_A_I, sel_A_C=sel_A_C,
+                    linestyle=None, marker='*',
+                    ax=ax)
+    ### This plots Phi2 data and model, if available
+    ### However, GEX_014.J() (chicharronera) has a  terrible performance
+    ### Phi2 = GEX_014.J()/I tends to ZERO (!) as I tends to 0 
+    ax_phi2 = phb.Plot_Phi2_proj( x=mp, ox='high', sel=sel_A_I, 
+                            linestyle='--',
+                            ax=None)
+    ax_phi2 = phb.Plot_Phi2_proj( x=mp, ox='high', sel=sel_A_I, 
+                            linestyle=None, marker='*',
+                            ax=ax_phi2)
+
+
+    ### thinning needed to obtain a sample size of 1000
+    ### This is to prodice a sample to calculate the quantiles in PLotResults
+    ### Otherwise it takes too long
+    thin = (Ite-burn_in) // 1000 
+    ### Fixed C in light curve:
+    LC_C = 250 #mean(Data['Ci'][sel_A_I])
+    ### Fixed I in C curve
+    CC_I = 1100 #mean(Data['Qin'][sel_A_C])
+    model.PlotResult(est=est, sample=phb.ptw.Output[burn_in::thin,:-1], 
+                     LC_C=LC_C, CC_I=CC_I, O=RefO,
+                     ax=ax)
+    
+    ### Add a MAGENTA mark at the MAP 
+    for i in range(len(model.par)):
+        ax_posts[i].axvline( x=est[i], ymax=0.1, color='magenta')
+    ax_posts[0].get_figure().tight_layout()
+      
+    fig.tight_layout()
+
+    return phb
+
+
+
+from numpy import exp, tanh
+from scipy.constants import R #k, N_A # R gass constant (J mol^-1 K^-1), k Boltzman (J K^-1), N_A Avogadro mol^-1 
+K_C = 273.15 # Kelvin at 0 Centigrades 
+
+class GEX_014(FvCB3):
+    """Derived model from FvCB3 treating J is a function. 
+       See table 3 of ???.
+       All the model factors are:
+                        InstrumentFamily ModelFamily CcMode      JMode      AlphaMode    KineticsMode PhotorespiratoryExportM
+        GEX-014 (canonical) GasExchange  FvCB3       CcEqualsCi  JLightNRH  AlphaLumped  LitTemp      PRClosed
+
+        For the fixed values of Gs, Kc and Ko, these denpend on T, via a parameter E
+        and P25, see Yin and Struik (2009), eq. 5, and since here Ci = Cc, 
+        we used Bernacchi (2001), Table 1,  https://doi.org/10.1111/j.1365-3040.2001.00668.x.
+    """    
+    def __init__( self, par=['Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp'], 
+                 Gs_P25=42.75, Gs_E=37.83, Kc_P25=404.9, Kc_E=79.43, Ko_P25=278.4, Ko_E=36.38 ):
+
+        self.info =  {'InstrumentFamily':'GasExchange', 'ModelFamily':'FvCB3', 
+                      'CcMode':'CcEqualsCi', 'JMode':'JLightNRH', 
+                      'AlphaMode':'AlphaLumped', 'KineticsMode':'LitTemp', 
+                      'PhotorespiratoryExportM':'PRClosed'}
+                              
+
+        ### The order in par MOST be the same in which the parameters are sent to Eval in x
+        super().__init__(par = par)
+        ### factor CcEqualsCi :
+        self.var_info['C'] = { 'name': r"$C_i$",        'supp': [ 0.0, 1000], 's_test': lambda x: 0.0 < x <1000, 'ref_val': 200, 'units': r"$\mu$mol CO$_2$ mol$^{-1}$ air", 'info': "Intercellular CO2 mole fraction"}
+
+        ### J is a function now with additional parametrs 'al', 'Jmax', 'th'
+        ### These come from factors JLightNRH  AlphaLumped
+        ### Values for 25 C, taken from Busch et al, DOI: 10.1111/pce.14815
+        self.var_info['al']   = { 'name': r"$\alpha$",  'supp': [ 0.0, 1.0],  'units': "", 'ref_val': 0.35, 'info': "Product of leaf absorptance, the fraction of light directed to PSII and the maximum quantum efficiency of PSII; initial slope of an J/I curve"}
+        self.var_info['Jmax'] = { 'name': r"$J_{max}$", 'supp': [ 0.0,  300], 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'ref_val': 200, 'info': "Maximum rate of electron transport"}
+        self.var_info['th'] =   { 'name': r"$\theta$",  'supp': [ 0.0,    1], 'units': "", 'ref_val': 0.85, 'info': "Empirical curvature factor"}
+
+        self.Gs_P25 = Gs_P25
+        self.Gs_E = Gs_E
+        self.Kc_P25 = Kc_P25
+        self.Kc_E = Kc_E
+        self.Ko_P25 = Ko_P25
+        self.Ko_E = Ko_E
+        ### This is factor LitTemp
+
+        ### Here we put reference inital values at 25 C
+        ### Internally in self.Eval are calculated using the registered temperature
+        self.Gs = self.TempResponse( P25=self.Gs_P25, E=self.Gs_E)
+        self.Kc = self.TempResponse( P25=self.Kc_P25, E=self.Kc_E)
+        self.Ko = self.TempResponse( P25=self.Ko_P25, E=self.Ko_E)
+
+        ### Set up initial/fixed values for each parameter
+        ### These are all possible parameters
+        ### 'Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp'
+        self.Vmax = self.var_info['Vmax']['ref_val']
+        self.Rd   = self.var_info['Rd']['ref_val']
+        self.al   = self.var_info['al']['ref_val']
+        self.th   = self.var_info['th']['ref_val']
+        self.Jmax = self.var_info['Jmax']['ref_val']
+        self.Tp   = self.var_info['Tp']['ref_val']
+
+                
+    def J( self, I, al, Jmax, th):
+        """Does not depend on C, O, T."""
+        b = al*I + Jmax
+        return (b - sqrt(b**2 - 4*th*al*Jmax* I))/(2*th)
+
+    def J_A( self, I, al, Jmax, th):
+        ###Alternative form of J, for demostration purposes only.
+        return Jmax * tanh( th* I/Jmax) # al is not used 
+        
+    def Eval(self, C, I, O, T, x):
+        """Translate de parameters in the list x according to self.par and
+           apply and return A and Phi2.
+        """
+        self.TranslatePars(x)
+        
+        self.Gs = self.TempResponse( P25=self.Gs_P25, E=self.Gs_E, T=T)
+        self.Kc = self.TempResponse( P25=self.Kc_P25, E=self.Kc_E, T=T)
+        self.Ko = self.TempResponse( P25=self.Ko_P25, E=self.Ko_E, T=T)
+
+        J = self.J( I, al=self.al, Jmax=self.Jmax, th=self.th)
+        Phi2 = self.Phi2(C, I, O, J=J) 
+        A = self.A(C, I, O, Gs=self.Gs, Kc=self.Kc, Ko=self.Ko, J=J, 
+                   Vmax=self.Vmax, Tp=self.Tp, Rd=self.Rd)
+        return A, Phi2
+    
+    def PlotComponents( self, est,
+                   T=25, Imax=2100, Cmin=0, Cmax=1300, LC_C=285, CC_I=1090, O=210, 
+                   color="black", n=100, ax=None):
+        """Plot a Carbon curve in ax[0] and a Light curve in x[1] at the estimator est.
+           Plot the evolution of quatiles of the sample if plot_components=False,
+           and sample is not None
+           if plot_components=True, ignore sample and only plot the model at estimator est,
+           adding each of the components Ac, Aj and Ap.
+        """
+        
+        if ax is None:
+            fig, ax = subplots( ncols=2, nrows=1, figsize=(12,5))
+        
+        self.TranslatePars(est)
+        
+        Ones = ones(n)
+        
+        ### plot carbon curve
+        C = linspace( Cmin, Cmax, num=n)
+        J = self.J( I=CC_I*Ones, al=self.al, Jmax=self.Jmax, th=self.th)
+        Aj = self.Aj( C=C, O=O*Ones, Gs=self.Gs_P25, J=J, Rd=self.Rd)
+        Ac = self.Ac( C=C, O=O*Ones, Gs=self.Gs_P25, Kc=self.Kc_P25, Ko=self.Ko_P25, 
+                     Vmax=self.Vmax, Rd=self.Rd)
+        Ap = self.Ap( self.Tp*Ones, Rd=self.Rd*Ones)
+        ax[0].plot( C, Aj, '--', color=color)
+        ax[0].plot( C, Ap, ':', color=color)
+        ax[0].plot( C, Ac, '-', color=color)
+        ax[0].set_xlabel(self.var_info['C']['name'] + " (" + self.var_info['C']['units'] + ")")
+        ax[0].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
+        ax[0].legend(loc='lower right')
+        
+        ### plot light curve
+        I = linspace(0, Imax, num=n)
+        J = self.J( I=I, al=self.al, Jmax=self.Jmax, th=self.th)
+        Aj = self.Aj( C=LC_C*Ones, O=O*Ones, Gs=self.Gs_P25, J=J, Rd=self.Rd)
+        Ac = self.Ac( C=LC_C*Ones, O=O*Ones, Gs=self.Gs_P25, Kc=self.Kc_P25, Ko=self.Ko_P25, 
+                     Vmax=self.Vmax, Rd=self.Rd)
+        Ap = self.Ap( self.Tp*Ones, Rd=self.Rd*Ones)
+        ax[1].plot( I, Aj, '--', color=color)
+        ax[1].plot( I, Ap, ':', color=color)
+        ax[1].plot( I, Ac, '-', color=color)
+        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['C']['units'] + ")")
+        ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
+        ax[1].legend(loc='lower right')
+
+        return ax
+
+        
+if __name__ == "__main__":
+    
+    ### Example analyzing a plant data using GEX_014 model
+    ### Create an interfase to read, clean and/or adapt the data to PhotoBayes
+    from ReadData import ReadUriel
+    
+    #  Examples of Uriel plants, "P1L10A" does not have Error column
+    plants = [ "P6L2E", "P11L7C", "P32L8E", "P8L1D", "P19L11C", "P3L5B"]
+    
+    plant = plants[1] # select one
+    
+    ### Read the data for the plant:
+    Data = ReadUriel(plant=plant)
+    
+    sel_A_I = (Data['CurveID'] == 1).to_numpy() # Light varying experiment
+    sel_A_C = (Data['CurveID'] == 2).to_numpy() # Carbon varying experiment
+    RefO = Data['O'].loc[0] # One single O level is assumed
+    Data['Error'] *= 10 # OJO !!!!!!!
+
+    ### Make an instance of the model:
+    model = GEX_014(par=['Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp'])
+    ### This are the model (learnable) parameters:
+    ### model.par
+    ### This is the information on each parameter, for example:
+    ### model.var_info['Vmax'] ... in particular:
+    ### model.var_info['Vmax']['ref_val']
+
+    phb = AnalyzePlantClassic( plant, Data, model, SimulateData=False, 
+                 sel_A_I=sel_A_I, sel_A_C=sel_A_C, 
+                 RefO=RefO, T_ref=25,
+                 runMCMC=True, Ite=600_000, burn_in=50_000)
+    
