@@ -29,13 +29,16 @@ Data: DataFrame containing the columns 'A', 'C', 'O', 'Qin'
 
 """
 
+from pathlib import Path
 from pandas import read_csv
 
-path = "/home/jac/sync/Gente/Aaron/PhotoBayes/Data/"
+
+# Locate bundled data independently of the operating system and working directory.
+path = Path(__file__).resolve().parent / "Data"
 
 def ReadUriel(plant):
     ### Read the data for a plant:
-    Data = read_csv( path + plant + ".csv", 
+    Data = read_csv( Path(path) / (plant + ".csv"),
                     sep=None, engine='python')
     ## Remove data for which Ci is < 0 or above 1500
     Data = Data.loc[(Data['Ci_Corrected'] > 0) * (Data['Ci_Corrected'] < 1500)] 
@@ -55,7 +58,7 @@ def ReadUriel(plant):
     return Data
 
 def ReadCinvestav(plant):    
-    Data1 = read_csv( path + plant + ".csv")
+    Data1 = read_csv( Path(path) / (plant + ".csv"))
     Data1["CurveID"].loc[Data1['curve_type'] == 'RACiR'] = 2
     Data1["CurveID"].loc[Data1['curve_type'] == 'AI'] = 1
     Data1.insert( 0, "O", 209.5) # reference value for atmospheric oxigen, mmol mool^{-1}, https://doi.org/10.5194/amt-12-35-2019 sec 5
