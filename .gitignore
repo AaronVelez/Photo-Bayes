@@ -1,0 +1,22 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local virtual environments
+/.venv/
+/venv/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Generated MCMC output from the example script
+/*_Output.csv
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
