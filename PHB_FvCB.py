@@ -48,7 +48,7 @@ class FvCB3(PhotoBayesModel):
              'J0' : { 'name': r"$J_0$",        'supp': [ 0.0, 2000], 'ref_val': 100, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Potential rate of electron transport at a given light intensity"},
             'Vmax': { 'name': r"$V_{cmax}$",   'supp': [50.0,  150], 'ref_val': 100, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Maximum rate of carboxylation by Rubisco"},
              'Tp' : { 'name': r"$T_{p}$",      'supp': [ 0.0,   15], 'ref_val':  10, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Actual rate of triose phosphate utilisation"},
-             'Rd' : { 'name': r"$R_d$",        'supp': [-3.0,   10], 'ref_val':  -1, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Rate of respiratory CO2 release from the mitochondria"},
+             'Rd' : { 'name': r"$R_d$",        'supp': [ 0.0,   10], 'ref_val': 1.5, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Rate of respiratory CO2 release from the mitochondria"},
             }
         super().__init__( var_info=var_info, par=par)
 
