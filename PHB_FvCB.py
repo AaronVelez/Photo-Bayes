@@ -34,21 +34,21 @@ class FvCB3(PhotoBayesModel):
         ### Sate and parameter information
         ### References values for 25 C, taken from Busch et al, DOI: 10.1111/pce.14815
         var_info = \
-            { 'A' : { 'name': r"$A$",          'supp': [ 0.0, 1000], 'ref_val': 200, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Net CO2 assimilation rate"},
+            { 'A' : { 'name': r"$A$",          'supp': [ 0.0, 1000], 'ref_val': 200, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Net CO2 assimilation rate"},
            'Phi2' : { 'name': r"$\Phi_{II}$",  'supp': [ 0.0,    1], 'ref_val': 0.5, 'units': "", 'info': "Effective quantum efficiency of PSII electron transport"},
 
               'C' : { 'name': r"$C_c$",        'supp': [ 0.0, 1000], 'ref_val': 200, 'units': r"$\mu$mol CO$_2$ mol$^{-1}$ air", 'info': "Chloroplastic CO2 mole fraction"},
-              'I' : { 'name': r"$I_{inc}$",    'supp': [ 0.0, 2000], 'ref_val':1000, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Flux density of incident photosynthetically active radiation"},
+              'I' : { 'name': r"$I_{inc}$",    'supp': [ 0.0, 2000], 'ref_val':1000, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Flux density of incident photosynthetically active radiation"},
               'O' : { 'name': r"$O$",          'supp': [ 0.0,  300], 'ref_val':209.5,'units': r"mmol O$_2$ mol$^{−1}$ air", 'info': "Oxygen mole fraction"},
               'T' : { 'name': r"$T$",          'supp': [   5,   45], 'ref_val':  25, 'units': r"C", 'info': "Leaf temperature"},
 
              'Gs' : { 'name': r"$\Gamma^*$",   'supp': [ 0.0,  100], 'ref_val': 37.47, 'units': r"$\mu$mol CO$_2$ mol$^{-1}$ air", 'info': "CO2 compensation point in the absence of Rd"},
              'Kc' : { 'name': r"$K_c$",        'supp': [ 250,  900], 'ref_val':404.9, 'units': r"$\mu$mol mol$^{-1}$", 'info': "Michaelis–Menten constant for CO2"},
              'Ko' : { 'name': r"$K_o$",        'supp': [ 100,  500], 'ref_val':278.4, 'units': r"mmol mol$^{-1}$", 'info': "Michaelis–Menten constant for O2"},
-             'J0' : { 'name': r"$J_0$",        'supp': [ 0.0, 2000], 'ref_val': 100, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Potential rate of electron transport at a given light intensity"},
-            'Vmax': { 'name': r"$V_{cmax}$",   'supp': [50.0,  150], 'ref_val': 100, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Maximum rate of carboxylation by Rubisco"},
-             'Tp' : { 'name': r"$T_{p}$",      'supp': [ 0.0,   15], 'ref_val':  10, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Actual rate of triose phosphate utilisation"},
-             'Rd' : { 'name': r"$R_d$",        'supp': [ 0.0,   10], 'ref_val': 1.5, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Rate of respiratory CO2 release from the mitochondria"},
+             'J0' : { 'name': r"$J_0$",        'supp': [ 0.0, 2000], 'ref_val': 100, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Potential rate of electron transport at a given light intensity"},
+            'Vmax': { 'name': r"$V_{cmax}$",   'supp': [50.0,  150], 'ref_val': 100, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Maximum rate of carboxylation by Rubisco"},
+             'Tp' : { 'name': r"$T_{p}$",      'supp': [ 0.0,   15], 'ref_val':  10, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Actual rate of triose phosphate utilisation"},
+             'Rd' : { 'name': r"$R_d$",        'supp': [ 0.0,   10], 'ref_val': 1.5, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Rate of respiratory CO2 release from the mitochondria"},
             }
         super().__init__( var_info=var_info, par=par)
 
@@ -176,7 +176,7 @@ class FvCB3(PhotoBayesModel):
             for i in range(ssize):
                 solns[i,:] = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, x=sample[i,:])[0]
             PlotSolnsMC( I, solns, ax=ax[1], color=q_color, med_col=med_col)
-        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['C']['units'] + ")")
+        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['I']['units'] + ")")
         ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
         ax[1].legend(loc='lower right')
 
@@ -320,7 +320,7 @@ class GEX_014(FvCB3):
         ### These come from factors JLightNRH  AlphaLumped
         ### Values for 25 C, taken from Busch et al, DOI: 10.1111/pce.14815
         self.var_info['al']   = { 'name': r"$\alpha$",  'supp': [ 0.0, 1.0],  'units': "", 'ref_val': 0.35, 'info': "Product of leaf absorptance, the fraction of light directed to PSII and the maximum quantum efficiency of PSII; initial slope of an J/I curve"}
-        self.var_info['Jmax'] = { 'name': r"$J_{max}$", 'supp': [ 0.0,  300], 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'ref_val': 200, 'info': "Maximum rate of electron transport"}
+        self.var_info['Jmax'] = { 'name': r"$J_{max}$", 'supp': [ 0.0,  300], 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'ref_val': 200, 'info': "Maximum rate of electron transport"}
         self.var_info['th'] =   { 'name': r"$\theta$",  'supp': [ 0.0,    1], 'units': "", 'ref_val': 0.85, 'info': "Empirical curvature factor"}
 
         self.Gs_P25 = Gs_P25
@@ -414,7 +414,7 @@ class GEX_014(FvCB3):
         ax[1].plot( I, Aj, '--', color=color)
         ax[1].plot( I, Ap, ':', color=color)
         ax[1].plot( I, Ac, '-', color=color)
-        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['C']['units'] + ")")
+        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['I']['units'] + ")")
         ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
         ax[1].legend(loc='lower right')
 
