@@ -101,9 +101,13 @@ class FvCB3(PhotoBayesModel):
         return np_min( c_[Ac, Aj, Ap], axis=1)
 
     def TempResponse( self, P25, E, T=25):
-        """Temperature response function, in centigrades, see Bernacchi et al. (1992), Table 1."""
+        """Temperature response with T in degrees Celsius and E in J mol^-1.
 
-        # R gass constant (J mol^-1 K^-1), from scipy.constants import R above 
+        See Bernacchi et al. (2001), Table 1. Convert activation energies
+        reported in kJ mol^-1 to J mol^-1 before passing them to this method.
+        """
+
+        # scipy.constants.R is in J mol^-1 K^-1, so E must use joules as well.
         # ( K_C = 273.15 # Kelvin at 0 C ) 
         # This expression is the same as P25*exp( (T-25)*E/((25+K_C)*R*(T+K_C)))
         # in PhoTorch they use k25, which is P25 here and \Delta{H_a} which is here E
@@ -278,7 +282,7 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
 
 
 from numpy import exp, tanh
-from scipy.constants import R #k, N_A # R gass constant (J mol^-1 K^-1), k Boltzman (J K^-1), N_A Avogadro mol^-1 
+from scipy.constants import R  # Molar gas constant in J mol^-1 K^-1.
 K_C = 273.15 # Kelvin at 0 Centigrades 
 
 class GEX_014(FvCB3):
@@ -291,9 +295,15 @@ class GEX_014(FvCB3):
         For the fixed values of Gs, Kc and Ko, these denpend on T, via a parameter E
         and P25, see Yin and Struik (2009), eq. 5, and since here Ci = Cc, 
         we used Bernacchi (2001), Table 1,  https://doi.org/10.1111/j.1365-3040.2001.00668.x.
+
+        Gs_E, Kc_E and Ko_E must be supplied in J mol^-1 to match
+        scipy.constants.R. The defaults below convert the published values
+        from kJ mol^-1 to J mol^-1 (multiply by 1000).
     """    
     def __init__( self, par=['Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp'], 
-                 Gs_P25=42.75, Gs_E=37.83, Kc_P25=404.9, Kc_E=79.43, Ko_P25=278.4, Ko_E=36.38 ):
+                 Gs_P25=42.75, Gs_E=37.83e3,
+                 Kc_P25=404.9, Kc_E=79.43e3,
+                 Ko_P25=278.4, Ko_E=36.38e3 ):
 
         self.info =  {'InstrumentFamily':'GasExchange', 'ModelFamily':'FvCB3', 
                       'CcMode':'CcEqualsCi', 'JMode':'JLightNRH', 
