@@ -103,6 +103,8 @@ class FvCB3(PhotoBayesModel):
     def TempResponse( self, P25, E, T=25):
         """Temperature response with T in degrees Celsius and E in J mol^-1.
 
+        P25 is the value at 25 degrees Celsius; P(T) retains its units.
+        T may be a scalar or a NumPy array. No energy conversion is performed.
         See Bernacchi et al. (2001), Table 1. Convert activation energies
         reported in kJ mol^-1 to J mol^-1 before passing them to this method.
         """
@@ -286,33 +288,48 @@ from scipy.constants import R  # Molar gas constant in J mol^-1 K^-1.
 K_C = 273.15 # Kelvin at 0 Centigrades 
 
 class GEX_014(FvCB3):
-    """Derived model from FvCB3 treating J is a function. 
-       See table 3 of ???.
-       All the model factors are:
-                        InstrumentFamily ModelFamily CcMode      JMode      AlphaMode    KineticsMode PhotorespiratoryExportM
-        GEX-014 (canonical) GasExchange  FvCB3       CcEqualsCi  JLightNRH  AlphaLumped  LitTemp      PRClosed
+    """FvCB model with Ci input and apparent Bernacchi (2001) kinetics.
 
-        For the fixed values of Gs, Kc and Ko, these denpend on T, via a parameter E
-        and P25, see Yin and Struik (2009), eq. 5, and since here Ci = Cc, 
-        we used Bernacchi (2001), Table 1,  https://doi.org/10.1111/j.1365-3040.2001.00668.x.
+        This implementation assumes Cc = Ci and omits mesophyll resistance
+        (gm -> infinity). Its parameters are interpreted as apparent, so the
+        defaults use the Ci-based set in Bernacchi et al. (2001), Table 1.
+        This assumption does not imply infinite gm in the original plants.
+        The Cc-based Bernacchi (2002) set, incorporating estimated gm, is not
+        the selected default parameterization.
 
-        Gs_E, Kc_E and Ko_E must be supplied in J mol^-1 to match
-        scipy.constants.R. The defaults below convert the published values
-        from kJ mol^-1 to J mol^-1 (multiply by 1000).
+        Gs_P25: Gamma* at 25 degrees Celsius; default 42.75 micromol CO2/mol air.
+        Kc_P25: apparent Kc (also Kmc) at 25 degrees Celsius;
+            default 404.9 micromol CO2/mol air.
+        Ko_P25: apparent Ko (also Kmo) at 25 degrees Celsius;
+            default 278.4 mmol O2/mol air.
+        Gs_E, Kc_E, Ko_E: activation energies in J mol^-1, matching
+            scipy.constants.R in J mol^-1 K^-1. The published 37.83, 79.43
+            and 36.38 kJ mol^-1 are converted once in the defaults below.
+        par: names and order of parameters supplied to Eval as x.
+
+        Explicit kinetic arguments override the defaults without conversion;
+        they do not change the Cc = Ci assumption. For Gs, Kc and Ko, var_info
+        records ref_val at 25 degrees Celsius, including user-supplied values.
+        These reference values remain unchanged by Eval; the Gs, Kc and Ko
+        attributes hold P(T) at the most recently evaluated temperature.
+
+        Reference: Bernacchi, C. J., Singsaas, E. L., Pimentel, C., Portis,
+        A. R. Jr, and Long, S. P. (2001). Improved temperature response functions
+        for models of Rubisco-limited photosynthesis. Plant, Cell & Environment,
+        24, 253-259. https://doi.org/10.1111/j.1365-3040.2001.00668.x
     """    
     def __init__( self, par=['Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp'], 
                  Gs_P25=42.75, Gs_E=37.83e3,
                  Kc_P25=404.9, Kc_E=79.43e3,
                  Ko_P25=278.4, Ko_E=36.38e3 ):
 
-        self.info =  {'InstrumentFamily':'GasExchange', 'ModelFamily':'FvCB3', 
-                      'CcMode':'CcEqualsCi', 'JMode':'JLightNRH', 
-                      'AlphaMode':'AlphaLumped', 'KineticsMode':'LitTemp', 
-                      'PhotorespiratoryExportM':'PRClosed'}
-                              
-
         ### The order in par MOST be the same in which the parameters are sent to Eval in x
         super().__init__(par = par)
+        # The base constructor initializes generic info; set model info afterward.
+        self.info = {'InstrumentFamily': 'GasExchange', 'ModelFamily': 'FvCB3',
+                     'CcMode': 'CcEqualsCi', 'JMode': 'JLightNRH',
+                     'AlphaMode': 'AlphaLumped', 'KineticsMode': 'LitTemp',
+                     'PhotorespiratoryExportM': 'PRClosed'}
         ### factor CcEqualsCi :
         self.var_info['C'] = { 'name': r"$C_i$",        'supp': [ 0.0, 1000], 's_test': lambda x: 0.0 < x <1000, 'ref_val': 200, 'units': r"$\mu$mol CO$_2$ mol$^{-1}$ air", 'info': "Intercellular CO2 mole fraction"}
 
@@ -330,6 +347,11 @@ class GEX_014(FvCB3):
         self.Ko_P25 = Ko_P25
         self.Ko_E = Ko_E
         ### This is factor LitTemp
+
+        # Keep reference metadata consistent with the configured values at 25 C.
+        self.var_info['Gs']['ref_val'] = Gs_P25
+        self.var_info['Kc']['ref_val'] = Kc_P25
+        self.var_info['Ko']['ref_val'] = Ko_P25
 
         ### Here we put reference inital values at 25 C
         ### Internally in self.Eval are calculated using the registered temperature
@@ -358,8 +380,13 @@ class GEX_014(FvCB3):
         return Jmax * tanh( th* I/Jmax) # al is not used 
         
     def Eval(self, C, I, O, T, x):
-        """Translate de parameters in the list x according to self.par and
-           apply and return A and Phi2.
+        """Return A and Phi2 using the configured temperature-dependent kinetics.
+
+        C is Ci in micromol CO2/mol; O is in mmol O2/mol on a compatible gas
+        basis. I is in micromol photons m^-2 s^-1 and T is in degrees Celsius.
+        A is in micromol CO2 m^-2 s^-1; Phi2 is dimensionless. The order of x
+        follows self.par. Partial pressures require conversion before use;
+        total pressure and wet/dry gas basis must be known and compatible.
         """
         self.TranslatePars(x)
         
