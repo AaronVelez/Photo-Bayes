@@ -8,6 +8,8 @@ Created on Thu Mar 19 11:19:32 2026
 
 
 
+from pathlib import Path
+
 from numpy import argmin, sqrt, ones, c_, linspace, zeros
 from numpy import min as np_min
 from matplotlib.pylab import subplots, close, rcParams
@@ -189,11 +191,14 @@ class FvCB3(PhotoBayesModel):
 def AnalyzePlantClassic( plant, Data, model, SimulateData=False, 
                 sel_A_I=True, sel_A_C=True, 
                 RefO=None, T_ref=25,
-                runMCMC=True, Ite=400_000, burn_in=50_000):
+                runMCMC=True, Ite=400_000, burn_in=50_000,
+                output_dir='.'):
     """ 
         Analyze plant data with model assuming classic experiments:
             sel_A_C: boolean numpy array with the carbon curve data selection. 
             sel_A_I: boolean numpy array with the light curve data selection. 
+            output_dir: directory for the complete chain, numerical archive,
+                and PNG/PDF analysis figures. Existing names are overwritten.
 
         return the PhotoBayes instance .
     """        
@@ -213,11 +218,17 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
     
     if runMCMC:
         ### run MCMC
-        phb.RunMCMC( T=Ite, burn_in=burn_in, fnam= plant + sim + "_Output.csv")
+        fnam = str(Path(output_dir) / (plant + sim + "_Output.csv"))
+        phb.RunMCMC(T=Ite, burn_in=burn_in, fnam=fnam)
     else: # read the MCMC from a file
-        fnam = plant + sim + "_Output.csv" 
+        fnam = str(Path(output_dir) / (plant + sim + "_Output.csv"))
         print("Reading MCMC output from %s" %fnam)
         phb.LoadMCMC(fnam = fnam)
+        if burn_in > 0:
+            phb.Ana(burn_in=burn_in)
+
+    if not 0 <= burn_in < phb.ptw.Output.shape[0]:
+        raise ValueError("burn_in must leave stored draws for analysis.")
         
     ### Do some plots
     ### Plot all marginal posteriors of all parameters:
@@ -230,6 +241,7 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
     ### MAP, Maximum of the posterior:
     argmp = argmin(phb.ptw.Output[:,-1] )
     mp = phb.ptw.Output[ argmp, :-1]
+    phb.map_estimate = mp.copy()
     ### Posterior mean:
     #pm = mean(phb.ptw.Output, axis=0)[:-1]
             
@@ -263,7 +275,7 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
     ### thinning needed to obtain a sample size of 1000
     ### This is to prodice a sample to calculate the quantiles in PLotResults
     ### Otherwise it takes too long
-    thin = (Ite-burn_in) // 1000 
+    thin = max(1, (phb.ptw.Output.shape[0] - burn_in) // 1000)
     ### Fixed C in light curve:
     LC_C = 250 #mean(Data['Ci'][sel_A_I])
     ### Fixed I in C curve
@@ -278,6 +290,14 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
     ax_posts[0].get_figure().tight_layout()
       
     fig.tight_layout()
+
+    phb.figures.update(posterior=ax_posts[0].get_figure(),
+                       fit_3d=ax3d.get_figure(), fit_projections=fig)
+    if ax_phi2 is not None:
+        phb.figures['fluorescence'] = ax_phi2.get_figure()
+    # Retain numerical results even if a figure export subsequently fails.
+    phb.SaveMCMC(fnam)
+    phb.SaveFigures(Path(output_dir) / (plant + sim))
 
     return phb
 
@@ -479,4 +499,3 @@ if __name__ == "__main__":
                  sel_A_I=sel_A_I, sel_A_C=sel_A_C, 
                  RefO=RefO, T_ref=25,
                  runMCMC=True, Ite=600_000, burn_in=50_000)
-    
