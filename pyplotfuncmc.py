@@ -9,9 +9,41 @@ Created on Fri Oct 29 11:33:08 2021
 from numpy import zeros, quantile, append, array, isnan, histogram, arange, ceil, floor, meshgrid, linspace
 #from scipy.interpolate import interp1d
 from matplotlib.pylab import plot, hist, subplots
+from matplotlib.colors import to_rgba
+from plotstyle import (CMAP, VIOLET, PREDICTIVE_BLUE, BAND_EDGE_ALPHA,
+                       role_color, predictive_line, style_yellow_line)
 
 
-def PlotFuncAtMC( f, x, sample, ax=None, color='blue', histtype='bar'):
+def _fill_quantile_gradient(ax, x, solns, outer_q, color, drop_nan=False, min_samples=0):
+    """Render nested central intervals, compensating alpha for overlapping fills.
+
+    Extra quantiles only control the shading; public helpers return their
+    original quantiles. Retain each helper's existing missing-sample policy.
+    """
+    max_coverage = 1 - 2 * outer_q
+    if max_coverage <= 0:
+        return
+    coverage = linspace(max_coverage, 0, 161)[:-1]
+    probs = append((1 - coverage) / 2, (1 + coverage) / 2)
+    bounds = zeros((probs.size, x.size))
+    for j in range(x.size):
+        values = solns[:, j]
+        if drop_nan:
+            values = values[~isnan(values)]
+        bounds[:, j] = (quantile(values, probs) if values.size > min_samples
+                        else float('nan'))
+    r, g, b, alpha = to_rgba(color)
+    accumulated = 0.0
+    for i, central in enumerate(coverage):
+        target = alpha * (1 - (1 - BAND_EDGE_ALPHA) * central / max_coverage)
+        layer_alpha = (target - accumulated) / (1 - accumulated)
+        ax.fill_between(x, bounds[i], bounds[len(coverage) + i],
+                        facecolor=(r, g, b), alpha=layer_alpha,
+                        edgecolor='none', linewidth=0, antialiased=False, zorder=1)
+        accumulated = target
+
+
+def PlotFuncAtMC( f, x, sample, ax=None, color=None, histtype='bar'):
     """Plot a histogram of $f_\theta(x)$
         for every $\theta$ in MC sample.
     """
@@ -22,21 +54,24 @@ def PlotFuncAtMC( f, x, sample, ax=None, color='blue', histtype='bar'):
     solns = zeros(T)
     for i in range(T):
         solns[i] = f( x, pars=sample[i,:])
-    ax.hist( solns, color=color,histtype=histtype )
+    ax.hist( solns, color=role_color(ax, 'prediction', color),histtype=histtype )
     return ax, solns
 
 
-def PlotFuncEvolveMC( f, x, sample, q=[0.10,0.25], ax=None, fill=True, color='blue', med_col='red'):
+def PlotFuncEvolveMC( f, x, sample, q=[0.10,0.25], ax=None, fill=True, color=None, med_col=None):
     """Plot evolution of quantiles q of $f_\theta(x)$, x a 1D array of values.
         for every $\theta$ in MC sample.
         q: quantiles below 0.5, these will be repeated with 1-q to make quantiles ranges.
-        fill: If True, fill the quantile rages with color, otherwiaw, draw color lines for each quantile.
-        med_col: color to plot the median.
+        fill: If True, shade central intervals up to the outermost q pair with
+            a blue-to-white gradient; otherwise draw each requested quantile.
+        med_col: median color (violet by default). Returned quantiles are unchanged.
     """
 
     if ax == None:
         fig, ax = subplots()
 
+    color = PREDICTIVE_BLUE if color is None else color
+    med_col = VIOLET if med_col is None else med_col
     q = array(q)
     q = append(append( q, [0.5]), 1-q)
     ### First, evaluate the function
@@ -54,30 +89,33 @@ def PlotFuncEvolveMC( f, x, sample, q=[0.10,0.25], ax=None, fill=True, color='bl
     ###Plot the quiantiles:
     k = n//2
     if fill:
-        for i in range(k):
-            ax.fill_between( x, quan[i,:], quan[-1-i,:], color=color, alpha=0.5/k)
+        if k:
+            _fill_quantile_gradient(ax, x, solns, min(q), color)
     else:
         for i in range(n):
-            ax.plot( x, quan[i,:], '--', color=color, linewidth=0.5)
+            style_yellow_line(ax.plot(x, quan[i,:], '--', color=color, linewidth=0.5)[0])
     ###Plot the median
-    ax.plot( x, quan[k,:], '-', color=med_col, linewidth=1.5)
+    predictive_line(ax.plot(x, quan[k,:], color=med_col, zorder=3)[0], median=True)
 
     return ax, quan
 
 
-def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color='blue', med_col='red', label=""):
+def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_col=None, label=""):
     """Plot evolution of quantiles q of $f_\theta(x)$
         for every $\theta$ in MC sample.
        solns: is a $T \times m$ array, with the $T$ simulations
          $f_{\theta^{(t)}}(x); T=0,1,\ldots,m-1$.
        q: quantiles below 0.5, these will be repeated with 1-q to make quantiles ranges.
-       fill: If True, fill the quantile rages with color, otherwise, draw color lines for each quantile.
-       med_col: color to plot the median.
+       fill: If True, shade central intervals up to the outermost q pair with
+           a blue-to-white gradient; otherwise draw each requested quantile.
+       med_col: median color (violet by default). Returned quantiles are unchanged.
     """
 
     if ax == None:
         fig, ax = subplots()
 
+    color = PREDICTIVE_BLUE if color is None else color
+    med_col = VIOLET if med_col is None else med_col
     q = array(q)
     q = append(append( q, [0.5]), 1-q)
     n = q.size
@@ -101,19 +139,20 @@ def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color='blue', med_
     ###Plot the quiantiles:
     k = n//2
     if fill:
-        for i in range(k):
-            ax.fill_between( x, quan[i,:], quan[-1-i,:], color=color, alpha=0.5/k)
+        if k:
+            _fill_quantile_gradient(ax, x, solns, min(q), color,
+                                    drop_nan=True, min_samples=100)
     else:
         for i in range(n):
-            ax.plot( x, quan[i,:], '--', color=color, linewidth=0.5)
+            style_yellow_line(ax.plot(x, quan[i,:], '--', color=color, linewidth=0.5)[0])
     ###Plot the median
-    ax.plot( x, quan[k,:], '-', color=med_col, linewidth=1.5, label=label)
+    predictive_line(ax.plot(x, quan[k,:], color=med_col, label=label, zorder=3)[0], median=True)
 
     return ax, quan
 
 
 
-def PlotSolnsMC2( x, solns, n_y_grid, ax=None, cmap='gray'):
+def PlotSolnsMC2( x, solns, n_y_grid, ax=None, cmap=CMAP):
     """Plot evolution of vertical histograms of $f_\theta(x)$
         for every $\theta$ in MC sample.
        solns: is a $T \times m$ array, with the $T$ simulations
@@ -121,7 +160,7 @@ def PlotSolnsMC2( x, solns, n_y_grid, ax=None, cmap='gray'):
        size $m$ array.
        n_y_grid: grid size to used by the histograms in the y-axis
        ax: Axes to plot, if None, create one.
-       cmap: color map to use (default: gray).
+       cmap: color map to use (default: viridis).
 
        Returns: ax and the hs $n \times m$ array with the histograms
     """

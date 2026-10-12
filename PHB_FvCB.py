@@ -9,6 +9,8 @@ Created on Thu Mar 19 11:19:32 2026
 
 
 from pathlib import Path
+from plotstyle import (GREEN, VIOLET, YELLOW, PREDICTIVE_BLUE, role_color,
+                       outline_line, predictive_line, prediction_scale)
 
 from numpy import argmin, sqrt, ones, c_, linspace, zeros
 from numpy import min as np_min
@@ -137,16 +139,22 @@ class FvCB3(PhotoBayesModel):
     
     def PlotResult( self, est, sample=None,
                    T=25, Imax=2100, Cmin=0, Cmax=1300, LC_C=285, CC_I=1090, O=210, 
-                   color="black", med_col="red", q_color="blue", n=100, ax=None):
+                   color=None, med_col=None, q_color=None, n=100, ax=None,
+                   show_scale=True):
         """Plot a Carbon curve in ax[0] and a Light curve in x[1] at the estimator est.
-           Plot the evolution of quatiles of the sample if plot_components=False,
-           and sample is not None
-           if plot_components=True, ignore sample and only plot the model at 
-           estimator est, adding each of the components Ac, Aj and Ap.
+           With sample, show blue central quantile bands and a violet median,
+           with complementary dashes for the yellow estimate. The estimate is
+           the model at est, not necessarily the posterior predictive mean.
+           show_scale: add one shared quantile scale after laying out both axes.
+           Explicit color, med_col and q_color override the defaults.
         """
         
         if ax is None:
             fig, ax = subplots( ncols=2, nrows=1, figsize=(12,5))
+
+        color = YELLOW if color is None else color
+        med_col = VIOLET if med_col is None else med_col
+        q_color = PREDICTIVE_BLUE if q_color is None else q_color
         
         self.TranslatePars(est)
         
@@ -160,12 +168,14 @@ class FvCB3(PhotoBayesModel):
         C = linspace( Cmin, Cmax, num=n)
         E = self.Eval( C=C, I=CC_I*Ones, O=O*Ones, T=T, 
                         x=est)[0]
-        ax[0].plot( C, E,  '-', color=color, 
-                 label=self.var_info['I']['name'] + "= %.1f " %CC_I + "(" + self.var_info['I']['units'] + ")")
+        estimate_line = outline_line(ax[0].plot(C, E, '-', color=color,
+                 zorder=3, label="Estimate:\n" + self.var_info['I']['name'] + "= %.1f " %CC_I + "(" + self.var_info['I']['units'] + ")")[0], solid=True)
         if sample is not None:
+            predictive_line(estimate_line)
             for i in range(ssize):
                 solns[i,:] = self.Eval( C=C, I=CC_I*Ones, O=O*Ones, T=T, x=sample[i,:])[0]
-            PlotSolnsMC( C, solns, ax=ax[0], color=q_color, med_col=med_col)
+            PlotSolnsMC(C, solns, ax=ax[0], color=q_color, med_col=med_col,
+                        label="Posterior median")
         ax[0].set_xlabel(self.var_info['C']['name'] + " (" + self.var_info['C']['units'] + ")")
         ax[0].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
         ax[0].legend(loc='lower right')
@@ -174,15 +184,21 @@ class FvCB3(PhotoBayesModel):
         I = linspace(0, Imax, num=n)
         E = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, 
                         x=est)[0]
-        ax[1].plot( I, E,  '-', color=color, 
-                 label=self.var_info['C']['name'] + "= %.1f " %LC_C + "(" + self.var_info['C']['units'] + ")")
+        estimate_line = outline_line(ax[1].plot(I, E, '-', color=color,
+                 zorder=3, label="Estimate:\n" + self.var_info['C']['name'] + "= %.1f " %LC_C + "(" + self.var_info['C']['units'] + ")")[0], solid=True)
         if sample is not None:
+            predictive_line(estimate_line)
             for i in range(ssize):
                 solns[i,:] = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, x=sample[i,:])[0]
-            PlotSolnsMC( I, solns, ax=ax[1], color=q_color, med_col=med_col)
+            PlotSolnsMC(I, solns, ax=ax[1], color=q_color, med_col=med_col,
+                        label="Posterior median")
         ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['I']['units'] + ")")
         ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
         ax[1].legend(loc='lower right')
+
+        if sample is not None and show_scale:
+            ax[0].figure.tight_layout()
+            prediction_scale(ax, color=q_color)
 
         return ax
 
@@ -232,10 +248,9 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
         
     ### Do some plots
     ### Plot all marginal posteriors of all parameters:
-    ### If SimulatedData = True, this adds a black mark
-    ### at true values:
+    ### Mark available true values in yellow, reserving violet for the MAP below.
     ax_posts = phb.PlotAllPost(burn_in=burn_in, 
-                    kde=True, bw_adjust=2, fill=True, linewidth=2)
+                    kde=True, bw_adjust=2, reference_color=YELLOW)
 
     ### Bayes estimates:
     ### MAP, Maximum of the posterior:
@@ -282,14 +297,15 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
     CC_I = 1100 #mean(Data['Qin'][sel_A_C])
     model.PlotResult(est=est, sample=phb.ptw.Output[burn_in::thin,:-1], 
                      LC_C=LC_C, CC_I=CC_I, O=RefO,
-                     ax=ax)
+                     ax=ax, show_scale=False)
     
-    ### Add a MAGENTA mark at the MAP 
+    ### Mark the MAP; the posterior reference (if present) uses the third color.
     for i in range(len(model.par)):
-        ax_posts[i].axvline( x=est[i], ymax=0.1, color='magenta')
+        ax_posts[i].axvline( x=est[i], ymax=0.1, color=VIOLET)
     ax_posts[0].get_figure().tight_layout()
       
     fig.tight_layout()
+    prediction_scale(ax)
 
     phb.figures.update(posterior=ax_posts[0].get_figure(),
                        fit_3d=ax3d.get_figure(), fit_projections=fig)
@@ -422,7 +438,7 @@ class GEX_014(FvCB3):
     
     def PlotComponents( self, est,
                    T=25, Imax=2100, Cmin=0, Cmax=1300, LC_C=285, CC_I=1090, O=210, 
-                   color="black", n=100, ax=None):
+                   color=None, n=100, ax=None):
         """Plot a Carbon curve in ax[0] and a Light curve in x[1] at the estimator est.
            Plot the evolution of quatiles of the sample if plot_components=False,
            and sample is not None
@@ -444,9 +460,9 @@ class GEX_014(FvCB3):
         Ac = self.Ac( C=C, O=O*Ones, Gs=self.Gs_P25, Kc=self.Kc_P25, Ko=self.Ko_P25, 
                      Vmax=self.Vmax, Rd=self.Rd)
         Ap = self.Ap( self.Tp*Ones, Rd=self.Rd*Ones)
-        ax[0].plot( C, Aj, '--', color=color)
-        ax[0].plot( C, Ap, ':', color=color)
-        ax[0].plot( C, Ac, '-', color=color)
+        outline_line(ax[0].plot(C, Aj, '--', color=VIOLET if color is None else color)[0])
+        outline_line(ax[0].plot(C, Ap, ':', color=YELLOW if color is None else color)[0])
+        outline_line(ax[0].plot(C, Ac, '-', color=GREEN if color is None else color)[0])
         ax[0].set_xlabel(self.var_info['C']['name'] + " (" + self.var_info['C']['units'] + ")")
         ax[0].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
         ax[0].legend(loc='lower right')
@@ -458,9 +474,9 @@ class GEX_014(FvCB3):
         Ac = self.Ac( C=LC_C*Ones, O=O*Ones, Gs=self.Gs_P25, Kc=self.Kc_P25, Ko=self.Ko_P25, 
                      Vmax=self.Vmax, Rd=self.Rd)
         Ap = self.Ap( self.Tp*Ones, Rd=self.Rd*Ones)
-        ax[1].plot( I, Aj, '--', color=color)
-        ax[1].plot( I, Ap, ':', color=color)
-        ax[1].plot( I, Ac, '-', color=color)
+        outline_line(ax[1].plot(I, Aj, '--', color=VIOLET if color is None else color)[0])
+        outline_line(ax[1].plot(I, Ap, ':', color=YELLOW if color is None else color)[0])
+        outline_line(ax[1].plot(I, Ac, '-', color=GREEN if color is None else color)[0])
         ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['I']['units'] + ")")
         ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
         ax[1].legend(loc='lower right')
