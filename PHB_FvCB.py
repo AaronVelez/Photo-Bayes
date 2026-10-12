@@ -9,8 +9,8 @@ Created on Thu Mar 19 11:19:32 2026
 
 
 from pathlib import Path
-from plotstyle import (GREEN, VIOLET, YELLOW, PREDICTIVE_BLUE, role_color,
-                       outline_line, predictive_line, prediction_scale)
+from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, PREDICTIVE_BLUE, role_color,
+                       outline_line, predictive_line, prediction_legend, prediction_scale)
 
 from numpy import argmin, sqrt, ones, c_, linspace, zeros
 from numpy import min as np_min
@@ -140,19 +140,24 @@ class FvCB3(PhotoBayesModel):
     def PlotResult( self, est, sample=None,
                    T=25, Imax=2100, Cmin=0, Cmax=1300, LC_C=285, CC_I=1090, O=210, 
                    color=None, med_col=None, q_color=None, n=100, ax=None,
-                   show_scale=True):
+                   show_scale=True, mean_col=None, estimate_label="Estimate"):
         """Plot a Carbon curve in ax[0] and a Light curve in x[1] at the estimator est.
-           With sample, show blue central quantile bands and a violet median,
-           with complementary dashes for the yellow estimate. The estimate is
-           the model at est, not necessarily the posterior predictive mean.
-           show_scale: add one shared quantile scale after laying out both axes.
-           Explicit color, med_col and q_color override the defaults.
+           With sample, show unchanged blue central quantile bands, a violet
+           median and the yellow mean of the predictions (not the model at
+           mean parameters). The orange curve is the model at est; callers
+           providing a MAP can identify it with estimate_label="MAP".
+           All three curves use one-third-cycle offset dashes and a shared
+           legend below the panels, including labeled observations if present.
+           Panel boxes contain only their fixed experimental conditions.
+           show_scale: add a compact shared quantile scale beside the legend.
+           Explicit color (estimate), mean_col, med_col and q_color override
+           the defaults.
         """
         
         if ax is None:
             fig, ax = subplots( ncols=2, nrows=1, figsize=(12,5))
 
-        color = YELLOW if color is None else color
+        color = ORANGE if color is None else color
         med_col = VIOLET if med_col is None else med_col
         q_color = PREDICTIVE_BLUE if q_color is None else q_color
         
@@ -168,37 +173,38 @@ class FvCB3(PhotoBayesModel):
         C = linspace( Cmin, Cmax, num=n)
         E = self.Eval( C=C, I=CC_I*Ones, O=O*Ones, T=T, 
                         x=est)[0]
-        estimate_line = outline_line(ax[0].plot(C, E, '-', color=color,
-                 zorder=3, label="Estimate:\n" + self.var_info['I']['name'] + "= %.1f " %CC_I + "(" + self.var_info['I']['units'] + ")")[0], solid=True)
+        condition = self.var_info['I']['name'] + "= %.1f " %CC_I + "(" + self.var_info['I']['units'] + ")"
+        estimate_line = predictive_line(ax[0].plot(C, E, color=color,
+                 zorder=3, label=estimate_label)[0], phase=12)
         if sample is not None:
-            predictive_line(estimate_line)
             for i in range(ssize):
                 solns[i,:] = self.Eval( C=C, I=CC_I*Ones, O=O*Ones, T=T, x=sample[i,:])[0]
             PlotSolnsMC(C, solns, ax=ax[0], color=q_color, med_col=med_col,
-                        label="Posterior median")
+                        label="Posterior median", show_mean=True, mean_col=mean_col)
         ax[0].set_xlabel(self.var_info['C']['name'] + " (" + self.var_info['C']['units'] + ")")
         ax[0].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
-        ax[0].legend(loc='lower right')
+        handles = [ax[0].lines[-1], ax[0].lines[-2], estimate_line] if sample is not None else [estimate_line]
+        ax[0].legend(handles=[], title=condition, loc='lower right')
         
         ### plot light curve
         I = linspace(0, Imax, num=n)
         E = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, 
                         x=est)[0]
-        estimate_line = outline_line(ax[1].plot(I, E, '-', color=color,
-                 zorder=3, label="Estimate:\n" + self.var_info['C']['name'] + "= %.1f " %LC_C + "(" + self.var_info['C']['units'] + ")")[0], solid=True)
+        condition = self.var_info['C']['name'] + "= %.1f " %LC_C + "(" + self.var_info['C']['units'] + ")"
+        estimate_line = predictive_line(ax[1].plot(I, E, color=color,
+                 zorder=3, label=estimate_label)[0], phase=12)
         if sample is not None:
-            predictive_line(estimate_line)
             for i in range(ssize):
                 solns[i,:] = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, x=sample[i,:])[0]
             PlotSolnsMC(I, solns, ax=ax[1], color=q_color, med_col=med_col,
-                        label="Posterior median")
+                        label="Posterior median", show_mean=True, mean_col=mean_col)
         ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['I']['units'] + ")")
         ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
-        ax[1].legend(loc='lower right')
+        ax[1].legend(handles=[], title=condition, loc='lower right')
 
+        prediction_legend(ax, handles)
         if sample is not None and show_scale:
-            ax[0].figure.tight_layout()
-            prediction_scale(ax, color=q_color)
+            prediction_scale(ax, color=q_color, compact=True)
 
         return ax
 
@@ -267,15 +273,9 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
 
     ### PLot the projections, i.e. A_I and A_C curves
     fig, ax = subplots(nrows=1,ncols=2, figsize=(12,5))
-    ### The model is evaluated at the data design point.
-    ### This joints the points witn a dashed line
+    ### Measurements only; the posterior summaries below provide the model curves.
     phb.Plot_A_proj( x=est, ox='high', sel_A_I=sel_A_I, sel_A_C=sel_A_C,
-                    linestyle='--',
-                    ax=ax)
-    ### This only plots the points with *
-    phb.Plot_A_proj( x=est, ox='high', sel_A_I=sel_A_I, sel_A_C=sel_A_C,
-                    linestyle=None, marker='*',
-                    ax=ax)
+                    ax=ax, show_model=False)
     ### This plots Phi2 data and model, if available
     ### However, GEX_014.J() (chicharronera) has a  terrible performance
     ### Phi2 = GEX_014.J()/I tends to ZERO (!) as I tends to 0 
@@ -297,16 +297,13 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
     CC_I = 1100 #mean(Data['Qin'][sel_A_C])
     model.PlotResult(est=est, sample=phb.ptw.Output[burn_in::thin,:-1], 
                      LC_C=LC_C, CC_I=CC_I, O=RefO,
-                     ax=ax, show_scale=False)
+                     ax=ax, estimate_label="MAP")
     
     ### Mark the MAP; the posterior reference (if present) uses the third color.
     for i in range(len(model.par)):
         ax_posts[i].axvline( x=est[i], ymax=0.1, color=VIOLET)
     ax_posts[0].get_figure().tight_layout()
       
-    fig.tight_layout()
-    prediction_scale(ax)
-
     phb.figures.update(posterior=ax_posts[0].get_figure(),
                        fit_3d=ax3d.get_figure(), fit_projections=fig)
     if ax_phi2 is not None:

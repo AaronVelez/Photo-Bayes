@@ -10,7 +10,7 @@ from numpy import zeros, quantile, append, array, isnan, histogram, arange, ceil
 #from scipy.interpolate import interp1d
 from matplotlib.pylab import plot, hist, subplots
 from matplotlib.colors import to_rgba
-from plotstyle import (CMAP, VIOLET, PREDICTIVE_BLUE, BAND_EDGE_ALPHA,
+from plotstyle import (CMAP, VIOLET, YELLOW, PREDICTIVE_BLUE, BAND_EDGE_ALPHA,
                        role_color, predictive_line, style_yellow_line)
 
 
@@ -100,7 +100,8 @@ def PlotFuncEvolveMC( f, x, sample, q=[0.10,0.25], ax=None, fill=True, color=Non
     return ax, quan
 
 
-def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_col=None, label=""):
+def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_col=None, label="",
+                 show_mean=False, mean_col=None):
     """Plot evolution of quantiles q of $f_\theta(x)$
         for every $\theta$ in MC sample.
        solns: is a $T \times m$ array, with the $T$ simulations
@@ -109,6 +110,8 @@ def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_co
        fill: If True, shade central intervals up to the outermost q pair with
            a blue-to-white gradient; otherwise draw each requested quantile.
        med_col: median color (violet by default). Returned quantiles are unchanged.
+       show_mean: also draw the posterior mean of the predictions, in yellow
+           unless mean_col is supplied. Use the same valid draws as the median.
     """
 
     if ax == None:
@@ -128,6 +131,7 @@ def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_co
         return
 
     quan = zeros((n,m))
+    prediction_mean = zeros(m) if show_mean else None
     ### Calculate the quantiles
     for j in range(m):
         tmp = solns[:,j]
@@ -136,6 +140,8 @@ def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_co
             quan[:,j] = quantile( tmp, q)
         else:
             quan[:,j] = [None]*n
+        if show_mean:
+            prediction_mean[j] = tmp.mean() if tmp.size > 100 else float('nan')
     ###Plot the quiantiles:
     k = n//2
     if fill:
@@ -145,6 +151,10 @@ def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_co
     else:
         for i in range(n):
             style_yellow_line(ax.plot(x, quan[i,:], '--', color=color, linewidth=0.5)[0])
+    if show_mean:
+        predictive_line(ax.plot(x, prediction_mean,
+                                color=YELLOW if mean_col is None else mean_col,
+                                label="Posterior mean", zorder=3)[0])
     ###Plot the median
     predictive_line(ax.plot(x, quan[k,:], color=med_col, label=label, zorder=3)[0], median=True)
 

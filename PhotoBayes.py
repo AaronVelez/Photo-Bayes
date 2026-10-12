@@ -553,7 +553,7 @@ class PhotoBayes:
         
     def Plot_A_C( self, x, ox='low', sel=True, T=25, 
                  marker='*', linestyle=None, color=None, data_color=None,
-                 ax=None):
+                 ax=None, show_model=True):
         """Plot the A/C projection of the model and data with parameters x, 
                 in Axes ax .
             For Oxigen os='low' or 'high'           
@@ -563,6 +563,7 @@ class PhotoBayes:
           If sel=True, no additoional selection is used.
           If linestyle is not None, plot the model with solid outlined lines
            instead of using ax.scatter.
+          Set show_model=False to draw only the selected observations.
 
            returns ax
         """
@@ -574,14 +575,14 @@ class PhotoBayes:
         else:
             sel = (self.O >= self.lot) * sel
         data_color = role_color(ax, ('observations', ox), GREEN if data_color is None else data_color)
-        color = role_color(ax, ('model', ox), color)
-        
-        A, Phi2 = self.model.Eval( C=self.C[sel], I=self.I[sel], O=self.O[sel], T=T, x=x)
-        if linestyle is not None:
-            outline_line(ax.plot(self.C[sel], A, color=color, zorder=3)[0], solid=True)
-        else:
-            ax.scatter( self.C[sel], A, marker=marker, c=color, alpha=0.5)
-        ax.scatter(self.C[sel], self.Aobs[sel], **observation_style(data_color))
+        if show_model:
+            color = role_color(ax, ('model', ox), color)
+            A, Phi2 = self.model.Eval( C=self.C[sel], I=self.I[sel], O=self.O[sel], T=T, x=x)
+            if linestyle is not None:
+                outline_line(ax.plot(self.C[sel], A, color=color, zorder=3)[0], solid=True)
+            else:
+                ax.scatter( self.C[sel], A, marker=marker, c=color, alpha=0.5)
+        ax.scatter(self.C[sel], self.Aobs[sel], label='Observations', **observation_style(data_color))
         
         ax.set_xlabel(self.model.var_info['C']['name'] + " (" + self.model.var_info['C']['units'] + ")")
         ax.set_ylabel(self.model.var_info['A']['name'] + " (" + self.model.var_info['A']['units'] + ")")
@@ -589,7 +590,7 @@ class PhotoBayes:
 
     def Plot_A_I( self, x, ox='low', sel=True, T=25, 
                  marker='*', linestyle=None, color=None, data_color=None,
-                 ax=None):
+                 ax=None, show_model=True):
         """Plot the the A/I projection model and data with parameters x,
                in Axes ax .
             For Oxigen os='low' or 'high'           
@@ -599,6 +600,7 @@ class PhotoBayes:
           If sel=True, no additoional selection is used.
           If linestyle is not None, plot the model with solid outlined lines
            instead of using ax.scatter.
+          Set show_model=False to draw only the selected observations.
 
            returns ax
         """
@@ -610,15 +612,15 @@ class PhotoBayes:
         else:
             sel = (self.O >= self.lot) * sel
         data_color = role_color(ax, ('observations', ox), GREEN if data_color is None else data_color)
-        color = role_color(ax, ('model', ox), color)
-        
-        A, Phi2 = self.model.Eval( C=self.C[sel], I=self.I[sel], O=self.O[sel], T=T, x=x)
-        if linestyle is not None:
-            outline_line(ax.plot(self.I[sel], A, color=color, zorder=3)[0], solid=True)
-        else:
-            ax.scatter( self.I[sel], A, marker=marker, color=color, alpha=0.5)
+        if show_model:
+            color = role_color(ax, ('model', ox), color)
+            A, Phi2 = self.model.Eval( C=self.C[sel], I=self.I[sel], O=self.O[sel], T=T, x=x)
+            if linestyle is not None:
+                outline_line(ax.plot(self.I[sel], A, color=color, zorder=3)[0], solid=True)
+            else:
+                ax.scatter( self.I[sel], A, marker=marker, color=color, alpha=0.5)
         ### Plot data
-        ax.scatter(self.I[sel], self.Aobs[sel], **observation_style(data_color))
+        ax.scatter(self.I[sel], self.Aobs[sel], label='Observations', **observation_style(data_color))
 
         ax.set_xlabel(self.model.var_info['I']['name'] + " (" + self.model.var_info['I']['units'] + ")")
         ax.set_ylabel(self.model.var_info['A']['name'] + " (" + self.model.var_info['A']['units'] + ")")
@@ -626,7 +628,7 @@ class PhotoBayes:
         return ax
             
     def Plot_A_proj( self, x, ox='high', sel_A_C=True, sel_A_I=True, T=25, 
-                    marker='*', linestyle=None, ax=None):
+                    marker='*', linestyle=None, ax=None, show_model=True):
         """Plot the model and data with parameters x,
            in ax[0] the A/C projection and in ax[1] the A/I projection.
             For Oxigen os='low' or 'high'.
@@ -637,13 +639,14 @@ class PhotoBayes:
            
            If linestyle is not None, plot the model with solid outlined lines
            instead of using ax.scatter.
+           Set show_model=False to draw only the selected observations.
 
            returns ax
         """
         if ax is None:
             _, ax = subplots( nrows=1, ncols=2, figsize=(12,5))
-        self.Plot_A_C( x=x, ox=ox, sel=sel_A_C, T=T, marker=marker, linestyle=linestyle, ax=ax[0])
-        self.Plot_A_I( x=x, ox=ox, sel=sel_A_I, T=T, marker=marker, linestyle=linestyle, ax=ax[1])
+        self.Plot_A_C( x=x, ox=ox, sel=sel_A_C, T=T, marker=marker, linestyle=linestyle, ax=ax[0], show_model=show_model)
+        self.Plot_A_I( x=x, ox=ox, sel=sel_A_I, T=T, marker=marker, linestyle=linestyle, ax=ax[1], show_model=show_model)
         
         return ax
 
@@ -727,6 +730,6 @@ class PhotoBayes:
         A = zeros((num,num))
         for j in range(num):
             A[:,j], Phi2 = self.model.Eval( C=X[:,j], I=Y[:,j], O=O, T=T, x=x)
-        outline_line(ax3d.plot_wireframe(X, Y, A, colors=color2), solid=True)
+        outline_line(ax3d.plot_wireframe(X, Y, A, colors=color2), solid=True, scale=0.75)
         return ax3d
 
