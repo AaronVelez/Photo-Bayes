@@ -15,7 +15,12 @@ Bayesian inference of photosynthetic data, with multiple models.
 
 
 
+import json
+from importlib.metadata import version
+from pathlib import Path
+
 from numpy import array, ones, where, outer, linspace, zeros
+from numpy import asarray, ceil, isfinite, load, savez_compressed
 from numpy import max as np_max
 from numpy import sum as np_sum
 from scipy.stats import uniform, norm
@@ -190,6 +195,8 @@ class PhotoBayes:
         self.n = len(self.par_names) # number of parameters in the posterior
         ### Open the twalk instance
         self.ptw =  pytwalk( n=self.n, U=self.Energy, Supp=self.Supp)
+        self.figures = {}
+        self.run_info = {}
 
     def fpi( self, pname):
         """Find the index of parameter in self.model.par with (possible partial) 
@@ -262,29 +269,176 @@ class PhotoBayes:
             self.par_true = true_x
         
     def RunMCMC( self, T, burn_in=0, fnam=None, x0=None, xp0=None, **kwargs):
-        """Runs the t-walk for T iterations.  Ana is called to calculate
-             the IAT with a burn in of burn_in.
-             fnam is an optional file name to save twalk Output to.
+        """Run t-walk and save all retained draws before optional diagnostics.
+
+        burn_in counts stored rows, including when thin > 1. With burn_in=0,
+        call Ana explicitly afterward. fnam writes a chain file and a lossless
+        .npz companion containing numerical results and run metadata.
         """
+        thin = kwargs.get('thin', 1)
+        if T <= 0 or thin <= 0 or not 0 <= burn_in < T // thin:
+            raise ValueError("Require T > 0, thin > 0 and 0 <= burn_in < T // thin.")
         if x0 is None:
             x0 = self.SimInit()
         if xp0 is None:
             xp0 = self.SimInit()
-        self.ptw.Run( T=T, x0=x0, xp0=xp0, **kwargs)
+        self.run_info = {'iterations_requested': T, 'burn_in': burn_in,
+                         'thin': thin, 'save_xp': kwargs.get('save_xp', False),
+                         'diagnostics': 'not_run'}
+        # Clear results that pytwalk does not clear on a new run.
+        for name in ('Outputp', 'iat'):
+            self.ptw.__dict__.pop(name, None)
+        self.figures = {}
+        self.__dict__.pop('map_estimate', None)
+        self.__dict__.pop('saved_metadata', None)
+        status = self.ptw.Run(T=T, x0=x0, xp0=xp0, **kwargs)
+        self.run_info['sampler_status'] = status
+        if fnam is not None:
+            self.SaveMCMC(fnam)
+        if status != 1:
+            raise RuntimeError("t-walk did not report a successful run; inspect the saved output.")
         if burn_in == 0:
-            #print("Use burn_in > 0 to run the sample analysis Ana automatically.")
-            #self.ptw.PlotTs()
             print("Now run: self.Ana(burn_in=??).")
             iat = 1
         else:
-            iat = self.ptw.Ana(burn_in=burn_in)
-        if fnam is not None:
-            self.ptw.SavetwalkOutput(fnam)
+            try:
+                iat = self.Ana(burn_in=burn_in)
+            except Exception as exc:
+                self.run_info['diagnostics'] = 'failed'
+                self.run_info['diagnostic_error'] = str(exc)
+                raise
+            finally:
+                # Preserve the completed chain even if analysis raises.
+                if fnam is not None:
+                    self.SaveMCMC(fnam)
         return iat
+
+    def Ana(self, burn_in=0, par=-1, end=None, maxlag=0):
+        """Report t-walk diagnostics without its NumPy scalar conversion bug.
+
+        Analyze one column (energy by default). pytwalk 2.0.1 ignores the
+        burn_in argument in IAT, so supply its working start argument too.
+        Warnings from the underlying IAT estimator are deliberately retained.
+        """
+        if end is None:
+            end = self.ptw.Output.shape[0]
+        if not 0 <= burn_in < end <= self.ptw.Output.shape[0]:
+            raise ValueError("Require 0 <= burn_in < end <= the number of stored draws.")
+        if hasattr(self.ptw, 'kercall'):
+            print("Acceptance rates for the Walk, Traverse, Blow and Hop kernels:"
+                  + str(self.ptw.Acc[1:5]))
+            print("Global acceptance rate: %7.5f" % self.ptw.Acc[5])
+        else:
+            print("Acceptance rates are unavailable for this chain-only load.")
+        raw_iat = asarray(self.ptw.IAT(par=par, burn_in=burn_in,
+                                     start=burn_in, end=end, maxlag=maxlag))
+        if raw_iat.size != 1 or not isfinite(raw_iat).all() or raw_iat.item() <= 0:
+            raise ValueError("IAT must be one finite positive value; inspect the chain and lag warnings.")
+        self.ptw.iat = int(ceil(raw_iat).item())
+        print("Integrated Autocorrelation Time: %d, IAT/n: %7.1f"
+              % (self.ptw.iat, self.ptw.iat / self.n))
+        ax = self.ptw.PlotTs(par=par, burn_in=burn_in, end=end)
+        self.figures['trace'] = ax.figure
+        self.run_info.update(diagnostics='completed', diagnostic_burn_in=burn_in,
+                             diagnostic_end=end, diagnostic_column=par,
+                             iat_raw=raw_iat.item(), iat=self.ptw.iat)
+        return self.ptw.iat
+
+    def SaveMCMC(self, fnam):
+        """Save every stored row plus a lossless numerical-results archive.
+
+        The text chain keeps pytwalk's existing whitespace-separated format.
+        The companion '<fnam>.npz' stores numerical t-walk/model attributes,
+        effective observations and metadata, without pickle or executable code.
+        It is an analysis archive, not a restart checkpoint with RNG state.
+        """
+        fnam = Path(fnam)
+        fnam.parent.mkdir(parents=True, exist_ok=True)
+        arrays = {}
+        for prefix, obj in (('twalk', self.ptw), ('model', self.model)):
+            for name, value in vars(obj).items():
+                if isinstance(value, (int, float, bool)) or hasattr(value, 'dtype'):
+                    value = asarray(value)
+                    if value.dtype.kind in 'biufc':
+                        arrays[prefix + '__' + name] = value
+        for name in ('Aobs', 'C', 'I', 'O', 'T', 'sig', 'Phi2', 'Phi2_sig',
+                     'par_true', 'map_estimate', 'lot', 'O_low', 'O_high'):
+            value = getattr(self, name, None)
+            if value is not None:
+                value = asarray(value)
+                if value.dtype.kind in 'biufc':
+                    arrays['photo__' + name] = value
+        metadata = {'format_version': 1, 'parameters': list(self.model.par),
+                    'model_class': type(self.model).__module__ + '.' + type(self.model).__name__,
+                    'run': self.run_info, 'Phi2_available': self.Phi2_available,
+                    'versions': {name: version(name) for name in
+                                 ('numpy', 'scipy', 'pandas', 'matplotlib', 'seaborn', 'pytwalk')},
+                    'priors': [{'distribution': prior.dist.name,
+                                'args': prior.args, 'kwds': prior.kwds}
+                               for prior in self.par_prior],
+                    'figure_names': list(self.figures)}
+        arrays['metadata'] = asarray(json.dumps(metadata, default=lambda v: asarray(v).tolist()))
+        # Write the lossless archive first, using replacement to protect an older copy.
+        archive = Path(str(fnam) + '.npz')
+        temporary = archive.with_name(archive.name + '.tmp')
+        with temporary.open('wb') as stream:
+            savez_compressed(stream, **arrays)
+        temporary.replace(archive)
+        self.ptw.SavetwalkOutput(str(fnam), end=self.ptw.Output.shape[0])
+
+    def SaveFigures(self, prefix):
+        """Export registered analysis figures as PNG and PDF."""
+        prefix = Path(prefix)
+        prefix.parent.mkdir(parents=True, exist_ok=True)
+        for name, figure in self.figures.items():
+            for extension in ('png', 'pdf'):
+                figure.savefig(str(prefix) + '_' + name + '.' + extension,
+                               bbox_inches='tight')
     
     def LoadMCMC( self, fnam):
-        """Load the MCMC Output saved by RunMCMC."""
-        self.ptw.LoadtwalkOutput(fnam)
+        """Restore numerical results, preferring the lossless companion archive.
+
+        Construct the same model (including its parameter order) before loading.
+        Archives restore effective observations and numerical model attributes;
+        priors are recorded for inspection, not reconstructed. Legacy text-only
+        chains remain supported, but contain no acceptance or auxiliary results.
+        """
+        archive = Path(str(fnam) + '.npz')
+        if archive.exists():
+            with load(archive, allow_pickle=False) as saved:
+                metadata = json.loads(saved['metadata'].item())
+                model_class = type(self.model).__module__ + '.' + type(self.model).__name__
+                if (metadata['format_version'] != 1 or
+                        metadata['parameters'] != list(self.model.par) or
+                        metadata['model_class'] != model_class):
+                    raise ValueError("The saved model and parameter order must match this PhotoBayes instance.")
+                # Do not retain auxiliary results from a previous run/load.
+                for name in ('Outputp', 'Output_u', 'Acc', 'iat', 'kercall', 'Dim',
+                             'x', 'xp', 'u', 'up', 'll_e', 'prior_e'):
+                    self.ptw.__dict__.pop(name, None)
+                for name in ('Phi2', 'Phi2_sig', 'map_estimate'):
+                    self.__dict__.pop(name, None)
+                self.par_true = None
+                for key in saved.files:
+                    if '__' not in key:
+                        continue
+                    prefix, name = key.split('__', 1)
+                    target = {'twalk': self.ptw, 'model': self.model, 'photo': self}[prefix]
+                    value = saved[key]
+                    setattr(target, name, value.item() if value.ndim == 0 else value.copy())
+                self.run_info = metadata['run']
+                self.saved_metadata = metadata
+                self.Phi2_available = metadata['Phi2_available']
+                self.m = len(self.Aobs)
+        else:
+            self.ptw.LoadtwalkOutput(str(fnam), ndmin=2)
+            for name in ('Outputp', 'Output_u', 'Acc', 'iat', 'kercall', 'Dim',
+                         'x', 'xp', 'u', 'up', 'll_e', 'prior_e'):
+                self.ptw.__dict__.pop(name, None)
+            self.__dict__.pop('map_estimate', None)
+            self.__dict__.pop('saved_metadata', None)
+            self.run_info = {'diagnostics': 'not_run', 'source': 'legacy_text'}
+        self.figures = {}
     
     def PlotAllPost( self, burn_in, kde=False, par_list=None, ax=None, **kwargs):
         """Plot all marginal posteriors
