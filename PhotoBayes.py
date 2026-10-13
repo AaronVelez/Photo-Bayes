@@ -20,7 +20,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from numpy import array, ones, where, outer, linspace, zeros
-from numpy import asarray, ceil, isfinite, load, savez_compressed
+from numpy import asarray, argmin, ceil, isfinite, load, median, savez_compressed
 from numpy import max as np_max
 from numpy import sum as np_sum
 from scipy.stats import uniform, norm
@@ -31,8 +31,8 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import PathPatch
 rcParams['font.size'] = 14.0
 from seaborn import kdeplot
-from plotstyle import (GREEN, YELLOW, OUTLINE, role_color, reference_line,
-                       outline_line, observation_style, style_yellow_line)
+from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, OUTLINE, role_color, reference_line,
+                       outline_line, observation_style, style_yellow_line, predictive_line)
 
 from pytwalk import pytwalk 
 
@@ -462,7 +462,8 @@ class PhotoBayes:
         return ax
 
     def PlotAllPost( self, burn_in, kde=False, par_list=None, ax=None,
-                     reference_color=None, **kwargs):
+                     reference_color=None, show_summaries=True, show_legend=True,
+                     summary_colors=None, **kwargs):
         """Plot all marginal posteriors
             burn_in: burn in to be used.
             kde: If True, plot the marginals using Kernel Density Estimation, using
@@ -475,9 +476,17 @@ class PhotoBayes:
                     If ax=None,  nrows= (n+1) // 2, ncols=2 figure is creted,
                     to hold all plots.
             
-            If self.par_true is not None, mark each parameter's true value.
-            References span the panel in both KDEs and histograms.
-            reference_color overrides the reference color (yellow by default).
+            Show the mean (yellow), median (violet) and joint MAP component
+            (orange), with full-height, one-third-cycle offset dashed lines.
+            Mean and median use the plotted draws after burn-in, including
+            histogram start/end/iat selections. The MAP is the minimum-energy
+            stored joint draw, as in AnalyzePlantClassic, not the marginal mode.
+            show_summaries=False omits these three markers. summary_colors may
+            override 'mean', 'median' and 'map' independently.
+            show_legend: use a shared legend for a newly created figure, or
+            panel legends when the caller supplies axes.
+            If self.par_true is not None, also label its full-height reference.
+            reference_color overrides its neutral dark color.
             KDEs use opaque fills and a 0.6 pt border; color overrides are retained.
             
             returns: ax .
@@ -492,6 +501,25 @@ class PhotoBayes:
         if ax is None:
             fig, ax= subplots( nrows= (n+1) // 2, ncols=2, figsize=(10,9))
         ax = ax.flatten()
+
+        colors = dict(mean=YELLOW, median=VIOLET, map=ORANGE)
+        if summary_colors is not None:
+            colors.update(summary_colors)
+        if show_summaries:
+            start, end, step = burn_in, None, 1
+            if not kde:
+                start = kwargs.get('start', -1)
+                start = start if start > 0 else burn_in
+                end = kwargs.get('end', -1)
+                end = self.ptw.T if end == -1 else end
+                step = kwargs.get('iat', 1)
+            sample = self.ptw.Output[start:end:step, :-1]
+            if sample.shape[0] == 0:
+                raise ValueError('Posterior summaries require at least one plotted draw.')
+            posterior_mean = sample.mean(axis=0)
+            posterior_median = median(sample, axis=0)
+            joint_map = self.ptw.Output[argmin(self.ptw.Output[:, -1]), :-1]
+        legend_handles = []
         
         for i,par in enumerate(par_list):
             par = self.fpi(par)
@@ -506,14 +534,35 @@ class PhotoBayes:
                 kdeplot( self.ptw.Output[burn_in:, par], ax=ax[i], **style)
             else:
                 self.ptw.PlotMarg( par=par, burn_in=burn_in, ax=ax[i], **style)
+            handles = []
+            if show_summaries:
+                for value, key, label, phase in (
+                        (posterior_mean[par], 'mean', 'Posterior mean', 0),
+                        (posterior_median[par], 'median', 'Posterior median', 6),
+                        (joint_map[par], 'map', 'MAP', 12)):
+                    handles.append(predictive_line(ax[i].axvline(
+                        value, color=colors[key], label=label, zorder=4), phase=phase))
             if self.par_true is not None:
-                ref_color = YELLOW if reference_color is None else reference_color
-                reference_line(ax[i], self.par_true[par], ref_color)
+                ref_color = OUTLINE if reference_color is None else reference_color
+                reference = reference_line(ax[i], self.par_true[par], ref_color)
+                reference.set_label('True value')
+                handles.append(reference)
+            if show_legend and handles:
+                if tight_layout:
+                    legend_handles = handles
+                else:
+                    ax[i].legend(handles=handles, loc='best', fontsize=10, handlelength=2.8)
             pid = self.model.par[par]
             ax[i].set_xlabel( self.model.var_info[pid]['name'] + " (" + self.model.var_info[pid]['units'] + ")")
             ax[i].set_ylabel("Density")
         if tight_layout:
-            fig.tight_layout()
+            if legend_handles:
+                fig.legend(handles=legend_handles, loc='lower center',
+                           bbox_to_anchor=(0.5, 0.008), ncols=len(legend_handles),
+                           fontsize=12, handlelength=2.8, frameon=False)
+                fig.tight_layout(rect=(0, 0.055, 1, 1))
+            else:
+                fig.tight_layout()
         return ax
     
     def PlotEnergyBP( self, burn_in, thin=1, positions=[1], showfliers=False, ax=None, **kwargs):

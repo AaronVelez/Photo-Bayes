@@ -254,9 +254,8 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
         
     ### Do some plots
     ### Plot all marginal posteriors of all parameters:
-    ### Mark available true values in yellow, reserving violet for the MAP below.
-    ax_posts = phb.PlotAllPost(burn_in=burn_in, 
-                    kde=True, bw_adjust=2, reference_color=YELLOW)
+    ### Marginal densities with labeled posterior mean, median and joint MAP.
+    ax_posts = phb.PlotAllPost(burn_in=burn_in, kde=True, bw_adjust=2)
 
     ### Bayes estimates:
     ### MAP, Maximum of the posterior:
@@ -299,11 +298,6 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
                      LC_C=LC_C, CC_I=CC_I, O=RefO,
                      ax=ax, estimate_label="MAP")
     
-    ### Mark the MAP; the posterior reference (if present) uses the third color.
-    for i in range(len(model.par)):
-        ax_posts[i].axvline( x=est[i], ymax=0.1, color=VIOLET)
-    ax_posts[0].get_figure().tight_layout()
-      
     phb.figures.update(posterior=ax_posts[0].get_figure(),
                        fit_3d=ax3d.get_figure(), fit_projections=fig)
     if ax_phi2 is not None:
