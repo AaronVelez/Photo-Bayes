@@ -34,21 +34,21 @@ class FvCB3(PhotoBayesModel):
         ### Sate and parameter information
         ### References values for 25 C, taken from Busch et al, DOI: 10.1111/pce.14815
         var_info = \
-            { 'A' : { 'name': r"$A$",          'supp': [ 0.0, 1000], 'ref_val': 200, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Net CO2 assimilation rate"},
+            { 'A' : { 'name': r"$A$",          'supp': [ 0.0, 1000], 'ref_val': 200, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Net CO2 assimilation rate"},
            'Phi2' : { 'name': r"$\Phi_{II}$",  'supp': [ 0.0,    1], 'ref_val': 0.5, 'units': "", 'info': "Effective quantum efficiency of PSII electron transport"},
 
               'C' : { 'name': r"$C_c$",        'supp': [ 0.0, 1000], 'ref_val': 200, 'units': r"$\mu$mol CO$_2$ mol$^{-1}$ air", 'info': "Chloroplastic CO2 mole fraction"},
-              'I' : { 'name': r"$I_{inc}$",    'supp': [ 0.0, 2000], 'ref_val':1000, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Flux density of incident photosynthetically active radiation"},
+              'I' : { 'name': r"$I_{inc}$",    'supp': [ 0.0, 2000], 'ref_val':1000, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Flux density of incident photosynthetically active radiation"},
               'O' : { 'name': r"$O$",          'supp': [ 0.0,  300], 'ref_val':209.5,'units': r"mmol O$_2$ mol$^{−1}$ air", 'info': "Oxygen mole fraction"},
               'T' : { 'name': r"$T$",          'supp': [   5,   45], 'ref_val':  25, 'units': r"C", 'info': "Leaf temperature"},
 
              'Gs' : { 'name': r"$\Gamma^*$",   'supp': [ 0.0,  100], 'ref_val': 37.47, 'units': r"$\mu$mol CO$_2$ mol$^{-1}$ air", 'info': "CO2 compensation point in the absence of Rd"},
              'Kc' : { 'name': r"$K_c$",        'supp': [ 250,  900], 'ref_val':404.9, 'units': r"$\mu$mol mol$^{-1}$", 'info': "Michaelis–Menten constant for CO2"},
              'Ko' : { 'name': r"$K_o$",        'supp': [ 100,  500], 'ref_val':278.4, 'units': r"mmol mol$^{-1}$", 'info': "Michaelis–Menten constant for O2"},
-             'J0' : { 'name': r"$J_0$",        'supp': [ 0.0, 2000], 'ref_val': 100, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Potential rate of electron transport at a given light intensity"},
-            'Vmax': { 'name': r"$V_{cmax}$",   'supp': [50.0,  150], 'ref_val': 100, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Maximum rate of carboxylation by Rubisco"},
-             'Tp' : { 'name': r"$T_{p}$",      'supp': [ 0.0,   15], 'ref_val':  10, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Actual rate of triose phosphate utilisation"},
-             'Rd' : { 'name': r"$R_d$",        'supp': [-3.0,   10], 'ref_val':  -1, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Rate of respiratory CO2 release from the mitochondria"},
+             'J0' : { 'name': r"$J_0$",        'supp': [ 0.0, 2000], 'ref_val': 100, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Potential rate of electron transport at a given light intensity"},
+            'Vmax': { 'name': r"$V_{cmax}$",   'supp': [50.0,  150], 'ref_val': 100, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Maximum rate of carboxylation by Rubisco"},
+             'Tp' : { 'name': r"$T_{p}$",      'supp': [ 0.0,   15], 'ref_val':  10, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Actual rate of triose phosphate utilisation"},
+             'Rd' : { 'name': r"$R_d$",        'supp': [ 0.0,   10], 'ref_val': 1.5, 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'info': "Rate of respiratory CO2 release from the mitochondria"},
             }
         super().__init__( var_info=var_info, par=par)
 
@@ -101,9 +101,15 @@ class FvCB3(PhotoBayesModel):
         return np_min( c_[Ac, Aj, Ap], axis=1)
 
     def TempResponse( self, P25, E, T=25):
-        """Temperature response function, in centigrades, see Bernacchi et al. (1992), Table 1."""
+        """Temperature response with T in degrees Celsius and E in J mol^-1.
 
-        # R gass constant (J mol^-1 K^-1), from scipy.constants import R above 
+        P25 is the value at 25 degrees Celsius; P(T) retains its units.
+        T may be a scalar or a NumPy array. No energy conversion is performed.
+        See Bernacchi et al. (2001), Table 1. Convert activation energies
+        reported in kJ mol^-1 to J mol^-1 before passing them to this method.
+        """
+
+        # scipy.constants.R is in J mol^-1 K^-1, so E must use joules as well.
         # ( K_C = 273.15 # Kelvin at 0 C ) 
         # This expression is the same as P25*exp( (T-25)*E/((25+K_C)*R*(T+K_C)))
         # in PhoTorch they use k25, which is P25 here and \Delta{H_a} which is here E
@@ -172,7 +178,7 @@ class FvCB3(PhotoBayesModel):
             for i in range(ssize):
                 solns[i,:] = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, x=sample[i,:])[0]
             PlotSolnsMC( I, solns, ax=ax[1], color=q_color, med_col=med_col)
-        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['C']['units'] + ")")
+        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['I']['units'] + ")")
         ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
         ax[1].legend(loc='lower right')
 
@@ -278,31 +284,52 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
 
 
 from numpy import exp, tanh
-from scipy.constants import R #k, N_A # R gass constant (J mol^-1 K^-1), k Boltzman (J K^-1), N_A Avogadro mol^-1 
+from scipy.constants import R  # Molar gas constant in J mol^-1 K^-1.
 K_C = 273.15 # Kelvin at 0 Centigrades 
 
 class GEX_014(FvCB3):
-    """Derived model from FvCB3 treating J is a function. 
-       See table 3 of ???.
-       All the model factors are:
-                        InstrumentFamily ModelFamily CcMode      JMode      AlphaMode    KineticsMode PhotorespiratoryExportM
-        GEX-014 (canonical) GasExchange  FvCB3       CcEqualsCi  JLightNRH  AlphaLumped  LitTemp      PRClosed
+    """FvCB model with Ci input and apparent Bernacchi (2001) kinetics.
 
-        For the fixed values of Gs, Kc and Ko, these denpend on T, via a parameter E
-        and P25, see Yin and Struik (2009), eq. 5, and since here Ci = Cc, 
-        we used Bernacchi (2001), Table 1,  https://doi.org/10.1111/j.1365-3040.2001.00668.x.
+        This implementation assumes Cc = Ci and omits mesophyll resistance
+        (gm -> infinity). Its parameters are interpreted as apparent, so the
+        defaults use the Ci-based set in Bernacchi et al. (2001), Table 1.
+        This assumption does not imply infinite gm in the original plants.
+        The Cc-based Bernacchi (2002) set, incorporating estimated gm, is not
+        the selected default parameterization.
+
+        Gs_P25: Gamma* at 25 degrees Celsius; default 42.75 micromol CO2/mol air.
+        Kc_P25: apparent Kc (also Kmc) at 25 degrees Celsius;
+            default 404.9 micromol CO2/mol air.
+        Ko_P25: apparent Ko (also Kmo) at 25 degrees Celsius;
+            default 278.4 mmol O2/mol air.
+        Gs_E, Kc_E, Ko_E: activation energies in J mol^-1, matching
+            scipy.constants.R in J mol^-1 K^-1. The published 37.83, 79.43
+            and 36.38 kJ mol^-1 are converted once in the defaults below.
+        par: names and order of parameters supplied to Eval as x.
+
+        Explicit kinetic arguments override the defaults without conversion;
+        they do not change the Cc = Ci assumption. For Gs, Kc and Ko, var_info
+        records ref_val at 25 degrees Celsius, including user-supplied values.
+        These reference values remain unchanged by Eval; the Gs, Kc and Ko
+        attributes hold P(T) at the most recently evaluated temperature.
+
+        Reference: Bernacchi, C. J., Singsaas, E. L., Pimentel, C., Portis,
+        A. R. Jr, and Long, S. P. (2001). Improved temperature response functions
+        for models of Rubisco-limited photosynthesis. Plant, Cell & Environment,
+        24, 253-259. https://doi.org/10.1111/j.1365-3040.2001.00668.x
     """    
     def __init__( self, par=['Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp'], 
-                 Gs_P25=42.75, Gs_E=37.83, Kc_P25=404.9, Kc_E=79.43, Ko_P25=278.4, Ko_E=36.38 ):
-
-        self.info =  {'InstrumentFamily':'GasExchange', 'ModelFamily':'FvCB3', 
-                      'CcMode':'CcEqualsCi', 'JMode':'JLightNRH', 
-                      'AlphaMode':'AlphaLumped', 'KineticsMode':'LitTemp', 
-                      'PhotorespiratoryExportM':'PRClosed'}
-                              
+                 Gs_P25=42.75, Gs_E=37.83e3,
+                 Kc_P25=404.9, Kc_E=79.43e3,
+                 Ko_P25=278.4, Ko_E=36.38e3 ):
 
         ### The order in par MOST be the same in which the parameters are sent to Eval in x
         super().__init__(par = par)
+        # The base constructor initializes generic info; set model info afterward.
+        self.info = {'InstrumentFamily': 'GasExchange', 'ModelFamily': 'FvCB3',
+                     'CcMode': 'CcEqualsCi', 'JMode': 'JLightNRH',
+                     'AlphaMode': 'AlphaLumped', 'KineticsMode': 'LitTemp',
+                     'PhotorespiratoryExportM': 'PRClosed'}
         ### factor CcEqualsCi :
         self.var_info['C'] = { 'name': r"$C_i$",        'supp': [ 0.0, 1000], 's_test': lambda x: 0.0 < x <1000, 'ref_val': 200, 'units': r"$\mu$mol CO$_2$ mol$^{-1}$ air", 'info': "Intercellular CO2 mole fraction"}
 
@@ -310,7 +337,7 @@ class GEX_014(FvCB3):
         ### These come from factors JLightNRH  AlphaLumped
         ### Values for 25 C, taken from Busch et al, DOI: 10.1111/pce.14815
         self.var_info['al']   = { 'name': r"$\alpha$",  'supp': [ 0.0, 1.0],  'units': "", 'ref_val': 0.35, 'info': "Product of leaf absorptance, the fraction of light directed to PSII and the maximum quantum efficiency of PSII; initial slope of an J/I curve"}
-        self.var_info['Jmax'] = { 'name': r"$J_{max}$", 'supp': [ 0.0,  300], 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'ref_val': 200, 'info': "Maximum rate of electron transport"}
+        self.var_info['Jmax'] = { 'name': r"$J_{max}$", 'supp': [ 0.0,  300], 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'ref_val': 200, 'info': "Maximum rate of electron transport"}
         self.var_info['th'] =   { 'name': r"$\theta$",  'supp': [ 0.0,    1], 'units': "", 'ref_val': 0.85, 'info': "Empirical curvature factor"}
 
         self.Gs_P25 = Gs_P25
@@ -320,6 +347,11 @@ class GEX_014(FvCB3):
         self.Ko_P25 = Ko_P25
         self.Ko_E = Ko_E
         ### This is factor LitTemp
+
+        # Keep reference metadata consistent with the configured values at 25 C.
+        self.var_info['Gs']['ref_val'] = Gs_P25
+        self.var_info['Kc']['ref_val'] = Kc_P25
+        self.var_info['Ko']['ref_val'] = Ko_P25
 
         ### Here we put reference inital values at 25 C
         ### Internally in self.Eval are calculated using the registered temperature
@@ -348,8 +380,13 @@ class GEX_014(FvCB3):
         return Jmax * tanh( th* I/Jmax) # al is not used 
         
     def Eval(self, C, I, O, T, x):
-        """Translate de parameters in the list x according to self.par and
-           apply and return A and Phi2.
+        """Return A and Phi2 using the configured temperature-dependent kinetics.
+
+        C is Ci in micromol CO2/mol; O is in mmol O2/mol on a compatible gas
+        basis. I is in micromol photons m^-2 s^-1 and T is in degrees Celsius.
+        A is in micromol CO2 m^-2 s^-1; Phi2 is dimensionless. The order of x
+        follows self.par. Partial pressures require conversion before use;
+        total pressure and wet/dry gas basis must be known and compatible.
         """
         self.TranslatePars(x)
         
@@ -404,7 +441,7 @@ class GEX_014(FvCB3):
         ax[1].plot( I, Aj, '--', color=color)
         ax[1].plot( I, Ap, ':', color=color)
         ax[1].plot( I, Ac, '-', color=color)
-        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['C']['units'] + ")")
+        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['I']['units'] + ")")
         ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
         ax[1].legend(loc='lower right')
 
