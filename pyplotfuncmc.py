@@ -197,7 +197,7 @@ def PlotSolnsMC2( x, solns, n_y_grid, ax=None, cmap=CMAP):
             mn = min( mn, tmp.min())
             mx = max( mx, tmp.max())
     #y_grid = arange( mn, floor(mx), step=y_by)
-    y_grid = linspace( mn, floor(mx), num=n_y_grid)
+    y_grid = linspace(mn, mx, num=n_y_grid)
     print("y_grid: ", mn, floor(mx), y_grid.shape)
     n = y_grid.size-1 #y_grid are the bins break pounts ... would it better as the mid points
     hs = zeros((n,m))
