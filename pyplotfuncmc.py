@@ -39,7 +39,7 @@ def _fill_quantile_gradient(ax, x, solns, outer_q, color, drop_nan=False, min_sa
         layer_alpha = (target - accumulated) / (1 - accumulated)
         ax.fill_between(x, bounds[i], bounds[len(coverage) + i],
                         facecolor=(r, g, b), alpha=layer_alpha,
-                        edgecolor='none', linewidth=0, antialiased=False, zorder=1)
+                        edgecolor='none', linewidth=0, antialiased=False, zorder=2)
         accumulated = target
 
 
