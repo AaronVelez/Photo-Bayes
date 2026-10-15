@@ -39,7 +39,7 @@ def _fill_quantile_gradient(ax, x, solns, outer_q, color, drop_nan=False, min_sa
         layer_alpha = (target - accumulated) / (1 - accumulated)
         ax.fill_between(x, bounds[i], bounds[len(coverage) + i],
                         facecolor=(r, g, b), alpha=layer_alpha,
-                        edgecolor='none', linewidth=0, antialiased=False, zorder=1)
+                        edgecolor='none', linewidth=0, antialiased=False, zorder=2)
         accumulated = target
 
 
@@ -197,7 +197,7 @@ def PlotSolnsMC2( x, solns, n_y_grid, ax=None, cmap=CMAP):
             mn = min( mn, tmp.min())
             mx = max( mx, tmp.max())
     #y_grid = arange( mn, floor(mx), step=y_by)
-    y_grid = linspace( mn, floor(mx), num=n_y_grid)
+    y_grid = linspace(mn, mx, num=n_y_grid)
     print("y_grid: ", mn, floor(mx), y_grid.shape)
     n = y_grid.size-1 #y_grid are the bins break pounts ... would it better as the mid points
     hs = zeros((n,m))

@@ -1,0 +1,48 @@
+# Photo-Bayes runtime dependencies from data_science_global (2026-10-13).
+# Reference platform: Windows x86-64 (win-64); Conda 26.7.0.
+# Validation in the reference environment: imports, model evaluation, a short
+# MCMC run, lossless save/load, posterior plotting, and pip check passed.
+# Clean-environment solving/installation has not been verified: the local
+# Conda dry run was blocked by a package-cache write-permission error.
+#
+# Create a separate environment from the repository root:
+#   conda env create --file environment.yml --no-default-packages
+#   conda activate photo_bayes
+#   python -m pip check
+# Quick import check (does not start the full MCMC example):
+#   python -c "import PhotoBayes, PHB_FvCB, ReadData, plotstyle, pyplotfuncmc"
+#
+# Versions are taken from the working environment, limited to project runtime
+# dependencies and the sampler's plotting support. Unrelated development,
+# notebook, and machine-learning packages are intentionally excluded.
+# No local prefix or platform-specific build strings are included.
+# This pins the runtime package versions, not every transitive dependency or
+# binary build. It is an environment specification, not an exact lockfile.
+# Linux and macOS have not been validated.
+#
+# Conda guidance:
+# https://docs.conda.io/projects/conda/en/stable/user-guide/tasks/manage-environments.html
+name: photo_bayes
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.13.15
+  - numpy=2.5.2
+  - scipy=1.18.0
+  - pandas=3.0.5
+  - matplotlib=3.11.1
+  - seaborn=0.13.2
+  - pip=26.2.1
+  # Conda installs the scientific stack first, then pip installs these packages.
+  # Preserve the pip distributions used in the reference environment.
+  - pip:
+      # Used by pytwalk's optional PlotCorner method; avoids its import warning.
+      - corner==2.3.0
+      # Required MCMC sampler: t-walk (Python package: pytwalk), version 2.0.1.
+      # Verified installation: pip package inside data_science_global.
+      # The wheel filename pins the version; SHA-256 pins the exact artifact.
+      # Official wheel: same SHA-256 recorded by the reference installation.
+      # The public URL replaces the original machine-local installation path.
+      # Upstream: https://www.cimat.mx/~jac/twalk/
+      - "pytwalk @ https://www.cimat.mx/~jac/twalk/pytwalk-2.0.1-py3-none-any.whl#sha256=5c63d8e0c51d4b852a6664b8cab9ca3f501ea9bfd6809686387391f7d5c49b84"

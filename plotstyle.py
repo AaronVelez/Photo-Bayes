@@ -13,7 +13,9 @@ PALETTE = (GREEN, VIOLET, YELLOW)
 CMAP = 'viridis'
 # Approved predictive-band palette D; density maps still use viridis.
 PREDICTIVE_BLUE = '#004CFF'
-BAND_EDGE_ALPHA = 0.12
+BAND_EDGE_ALPHA = 0.16
+LINE_WIDTH = 0.9
+OUTLINE_WIDTH = 1.14
 
 
 def role_color(ax, role, override=None):
@@ -33,12 +35,12 @@ def role_color(ax, role, override=None):
 
 
 def outline_line(artist, solid=False, scale=1.0):
-    """Draw a 1.5 pt stroke with a 1.9 pt outline; scale both together."""
-    artist.set_linewidth(1.5 * scale)
+    """Apply the shared line and outline widths; scale both together."""
+    artist.set_linewidth(LINE_WIDTH * scale)
     if solid:
         artist.set_linestyle('-')
     artist.set_path_effects([
-        patheffects.Stroke(linewidth=1.9 * scale, foreground=OUTLINE),
+        patheffects.Stroke(linewidth=OUTLINE_WIDTH * scale, foreground=OUTLINE),
         patheffects.Normal()])
     return artist
 
@@ -60,13 +62,14 @@ def predictive_line(artist, median=False, phase=None):
     """6 pt strokes in an 18 pt cycle: mean 0, median 6, estimate/MAP 12.
 
     One-third duty cycles keep all three colors visible on coincident paths.
-    Phases and dash lengths are physical points, independent of linewidth scaling.
+    Predictions and marginal posterior markers use the shared line widths;
+    phases and dash lengths remain physical points.
     """
     outline_line(artist)
-    scale = artist.get_linewidth() if rcParams['lines.scale_dashes'] else 1
+    dash_scale = artist.get_linewidth() if rcParams['lines.scale_dashes'] else 1
     if phase is None:
         phase = 6 if median else 0
-    artist.set_linestyle((phase / scale, (6 / scale, 12 / scale)))
+    artist.set_linestyle((phase / dash_scale, (6 / dash_scale, 12 / dash_scale)))
     artist.set_dash_capstyle('butt')
     return artist
 
@@ -125,7 +128,7 @@ def prediction_scale(axes, color=None, coverage=0.8, compact=False):
 
 def reference_line(ax, value, color=YELLOW):
     """Full-height posterior reference with physical 12.5/7.5 point dashes."""
-    width = 1.5
+    width = LINE_WIDTH
     scale = width if rcParams['lines.scale_dashes'] else 1
     return outline_line(ax.axvline(
         value, color=color, linewidth=width,
