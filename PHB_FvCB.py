@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Three-limitation FvCB models and the explicitly retained GEX_014 legacy model."""
+"""Three-limitation FvCB models identified by the models.tex registry."""
 from pathlib import Path
 import numpy as np
-from numpy import argmin, sqrt, ones, linspace, zeros, exp, tanh
+from numpy import argmin, ones, linspace, zeros, exp
 from scipy.constants import R  # J mol^-1 K^-1
 from matplotlib.pylab import subplots, close, rcParams
 from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, PREDICTIVE_BLUE, role_color,
@@ -57,7 +57,7 @@ class FvCB3(GasExchange):
         variables = {
             'A': _variable('$A$', (0, 1000), 200, rate, 'Net CO2 assimilation rate'),
             'Phi2': _variable(r'$J/I$ (diagnostic)', (0, 1), .5, '',
-                             'Legacy diagnostic; not calibrated PSII fluorescence'),
+                             'J/I diagnostic; not calibrated PSII fluorescence'),
             'I': _variable(r'$I_{inc}$', (0, 2000), 1000, rate, 'Incident photon flux density'),
             'O': _variable('$O$', (0, 300), 209.5, r'mmol O$_2$ mol$^{-1}$ air', 'Oxygen mole fraction'),
             'T': _variable('$T$', (5, 45), 25, 'C', 'Leaf temperature'),
@@ -89,7 +89,7 @@ class FvCB3(GasExchange):
         return np.minimum(np.minimum(Ac, Aj), Ap)
 
     def A(self, C, I, O, Gs, Kc, Ko, J, Vmax, Tp, Rd):
-        """Public component minimum retained for historical callers."""
+        """Return the minimum of the three assimilation components."""
         Ac = self.Ac(C, O, Gs, Kc, Ko, Vmax, Rd)
         Aj = self.Aj(C, O, Gs, J, Rd)
         Ap = np.broadcast_to(self.Ap(Tp, Rd), Ac.shape)
@@ -139,7 +139,7 @@ class FvCB3(GasExchange):
                     Kc=Kc, Ko=Ko, Gs=Gs, Phi2=self.Phi2(Cc, I, O, J))
 
     def Phi2(self, C, I, O, J):
-        """Legacy J/I diagnostic, zero at darkness; no fluorescence calibration."""
+        """J/I diagnostic, zero at darkness; no fluorescence calibration."""
         return np.divide(J, I, out=np.zeros_like(J, dtype=float), where=I != 0)
 
     def Eval(self, C, I, O, T, x):
@@ -259,7 +259,7 @@ class JLightNRH(CcEqualsCi):
 
         Rationalization avoids subtractive cancellation; scaling by max(alpha I,
         Jmax) avoids squaring large fluxes. No denominator epsilon is needed.
-        Explicit arguments preserve the historical public calling convention.
+        Explicit arguments override the configured light-response parameters.
         """
         I = _nonnegative(I, 'I')
         al = self.LightEfficiency() if al is None else al
@@ -345,7 +345,7 @@ class RubiscoKinetics:
                                            'units': 'J/mol'} for name in self.kinetic_names},
             'oxygen_scaling': 'Gs(T,O) = TempResponse(Gs_P25,Gs_E,T) * O/O_ref',
         }
-        metadata['Phi2_role'] = 'Legacy J/I diagnostic; not calibrated fluorescence or a likelihood observable'
+        metadata['Phi2_role'] = 'J/I diagnostic; not calibrated fluorescence or a likelihood observable'
         return metadata
 
 
@@ -377,13 +377,14 @@ class PRClosed:
 
 class GEX_018(PRClosed, LitTemp):
     """Canonical GEX-018: fixed reference kinetics and fixed activation energies."""
-    canonical_id = 'GEX-018'
+    model_id = 'GEX-018'
+    is_canonical = True
     default_parameters = ('Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp')
 
 
 class GEX_020(PRClosed, InferConstants):
-    """Canonical GEX-020: infer reference constants; activation energies stay fixed."""
-    canonical_id = 'GEX-020'
+    """GEX-020."""
+    model_id = 'GEX-020'
     default_parameters = ('Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp', 'Kc_P25', 'Ko_P25', 'Gs_P25')
 
 
@@ -455,7 +456,7 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
     ### Measurements only; the posterior summaries below provide the model curves.
     phb.Plot_A_proj( x=est, ox='high', sel_A_I=sel_A_I, sel_A_C=sel_A_C,
                     ax=ax, show_model=False)
-    # Legacy diagnostic only; canonical GasExchange does not fit fluorescence.
+    # J/I diagnostic only; GasExchange does not fit fluorescence.
     ax_phi2 = phb.Plot_Phi2_proj( x=mp, ox='high', sel=sel_A_I, 
                             linestyle='--',
                             ax=None)
@@ -487,203 +488,6 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
     return phb
 
 
-
-
-class GEX_014(PRClosed, LitTemp):
-    """LEGACY Python class, not catalogue GEX-014. FvCB model with Ci input and apparent Bernacchi (2001) kinetics.
-
-        This implementation assumes Cc = Ci and omits mesophyll resistance
-        (gm -> infinity). Its parameters are interpreted as apparent, so the
-        defaults use the Ci-based set in Bernacchi et al. (2001), Table 1.
-        This assumption does not imply infinite gm in the original plants.
-        The Cc-based Bernacchi (2002) set, incorporating estimated gm, is not
-        the selected default parameterization.
-
-        Gs_P25: Gamma* at 25 degrees Celsius; default 42.75 micromol CO2/mol air.
-        Kc_P25: apparent Kc (also Kmc) at 25 degrees Celsius;
-            default 404.9 micromol CO2/mol air.
-        Ko_P25: apparent Ko (also Kmo) at 25 degrees Celsius;
-            default 278.4 mmol O2/mol air.
-        Gs_E, Kc_E, Ko_E: activation energies in J mol^-1, matching
-            scipy.constants.R in J mol^-1 K^-1. The published 37.83, 79.43
-            and 36.38 kJ mol^-1 are converted once in the defaults below.
-        par: names and order of parameters supplied to Eval as x.
-
-        Explicit kinetic arguments override the defaults without conversion;
-        they do not change the Cc = Ci assumption. For Gs, Kc and Ko, var_info
-        records ref_val at 25 degrees Celsius, including user-supplied values.
-        These reference values remain unchanged by Eval; the Gs, Kc and Ko
-        attributes hold P(T) at the most recently evaluated temperature.
-
-        Reference: Bernacchi, C. J., Singsaas, E. L., Pimentel, C., Portis,
-        A. R. Jr, and Long, S. P. (2001). Improved temperature response functions
-        for models of Rubisco-limited photosynthesis. Plant, Cell & Environment,
-        24, 253-259. https://doi.org/10.1111/j.1365-3040.2001.00668.x
-    """    
-    # Compatibility exceptions: old parameter translation, fluorescence policy,
-    # oxygen-independent Gamma*, subtractive NRH and reference-only plotting.
-    canonical_id = None
-    strict_parameters = False
-    uses_fluorescence = True
-
-    def __init__( self, par=None,
-                 Gs_P25=42.75, Gs_E=37.83e3,
-                 Kc_P25=404.9, Kc_E=79.43e3,
-                 Ko_P25=278.4, Ko_E=36.38e3 ):
-
-        ### The order in par MOST be the same in which the parameters are sent to Eval in x
-        super().__init__(par=par)
-        # Historical public derived-variable metadata and J0 remain available.
-        for name, label, units in (('Gs', r'$\Gamma^*$', r'$\mu$mol CO$_2$ mol$^{-1}$ air'),
-                                    ('Kc', r'$K_c$', r'$\mu$mol mol$^{-1}$'),
-                                    ('Ko', r'$K_o$', r'mmol mol$^{-1}$')):
-            self.var_info[name] = dict(self.var_info[name + '_P25'], name=label, units=units)
-        self.var_info['Phi2'].update(name=r'$\Phi_{II}$',
-                                    info='Effective quantum efficiency of PSII electron transport')
-        self.var_info['Tp'].update(name=r'$T_{p}$', info='Actual rate of triose phosphate utilisation')
-        self.var_info['J0'] = _variable(r'$J_0$', (0., 2000), 100,
-                                       r'$\mu$mol m$^{-2}$ s$^{-1}$', 'Potential electron transport')
-        self.J0 = 100
-        # The base constructor initializes generic info; set model info afterward.
-        self.info = {'InstrumentFamily': 'GasExchange', 'ModelFamily': 'FvCB3',
-                     'CcMode': 'CcEqualsCi', 'JMode': 'JLightNRH',
-                     'AlphaMode': 'AlphaLumped', 'KineticsMode': 'LitTemp',
-                     'PhotorespiratoryExportM': 'PRClosed'}
-        ### factor CcEqualsCi :
-        self.var_info['C'] = { 'name': r"$C_i$",        'supp': [ 0.0, 1000], 's_test': lambda x: 0.0 < x <1000, 'ref_val': 200, 'units': r"$\mu$mol CO$_2$ mol$^{-1}$ air", 'info': "Intercellular CO2 mole fraction"}
-
-        ### J is a function now with additional parametrs 'al', 'Jmax', 'th'
-        ### These come from factors JLightNRH  AlphaLumped
-        ### Values for 25 C, taken from Busch et al, DOI: 10.1111/pce.14815
-        self.var_info['al']   = { 'name': r"$\alpha$",  'supp': [ 0.0, 1.0],  'units': "", 'ref_val': 0.35, 'info': "Product of leaf absorptance, the fraction of light directed to PSII and the maximum quantum efficiency of PSII; initial slope of an J/I curve"}
-        self.var_info['Jmax'] = { 'name': r"$J_{max}$", 'supp': [ 0.0,  300], 'units': r"$\mu$mol m$^{-2}$ s$^{-1}$", 'ref_val': 200, 'info': "Maximum rate of electron transport"}
-        self.var_info['th'] =   { 'name': r"$\theta$",  'supp': [ 0.0,    1], 'units': "", 'ref_val': 0.85, 'info': "Empirical curvature factor"}
-
-        self.Gs_P25 = Gs_P25
-        self.Gs_E = Gs_E
-        self.Kc_P25 = Kc_P25
-        self.Kc_E = Kc_E
-        self.Ko_P25 = Ko_P25
-        self.Ko_E = Ko_E
-        ### This is factor LitTemp
-
-        # Keep reference metadata consistent with the configured values at 25 C.
-        self.var_info['Gs']['ref_val'] = Gs_P25
-        self.var_info['Kc']['ref_val'] = Kc_P25
-        self.var_info['Ko']['ref_val'] = Ko_P25
-
-        ### Here we put reference inital values at 25 C
-        ### Internally in self.Eval are calculated using the registered temperature
-        self.Gs = self.TempResponse( P25=self.Gs_P25, E=self.Gs_E)
-        self.Kc = self.TempResponse( P25=self.Kc_P25, E=self.Kc_E)
-        self.Ko = self.TempResponse( P25=self.Ko_P25, E=self.Ko_E)
-
-        ### Set up initial/fixed values for each parameter
-        ### These are all possible parameters
-        ### 'Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp'
-        self.Vmax = self.var_info['Vmax']['ref_val']
-        self.Rd   = self.var_info['Rd']['ref_val']
-        self.al   = self.var_info['al']['ref_val']
-        self.th   = self.var_info['th']['ref_val']
-        self.Jmax = self.var_info['Jmax']['ref_val']
-        self.Tp   = self.var_info['Tp']['ref_val']
-
-                
-    @staticmethod
-    def _divide(numerator, denominator, name):
-        """Legacy compatibility: retain historical unguarded division."""
-        return numerator / denominator
-
-    def Phi2(self, C, I, O, J):
-        """Legacy compatibility: retain the historical diagnostic epsilon."""
-        return J / (I + 1e-6)
-
-    def ModelMetadata(self):
-        # Never describe this old Python class as the catalogue's GEX-014.
-        metadata = PhotoBayesModel.ModelMetadata(self)
-        metadata['compatibility'] = 'Historical Python GEX_014; not catalogue GEX-014'
-        return metadata
-
-    def J( self, I, al, Jmax, th):
-        """Does not depend on C, O, T."""
-        b = al*I + Jmax
-        return (b - sqrt(b**2 - 4*th*al*Jmax* I))/(2*th)
-
-    def J_A( self, I, al, Jmax, th):
-        ###Alternative form of J, for demostration purposes only.
-        return Jmax * tanh( th* I/Jmax) # al is not used 
-        
-    def Eval(self, C, I, O, T, x):
-        """Return A and Phi2 using the configured temperature-dependent kinetics.
-
-        C is Ci in micromol CO2/mol; O is in mmol O2/mol on a compatible gas
-        basis. I is in micromol photons m^-2 s^-1 and T is in degrees Celsius.
-        A is in micromol CO2 m^-2 s^-1; Phi2 is dimensionless. The order of x
-        follows self.par. Partial pressures require conversion before use;
-        total pressure and wet/dry gas basis must be known and compatible.
-        """
-        self.TranslatePars(x)
-        
-        self.Gs = self.TempResponse( P25=self.Gs_P25, E=self.Gs_E, T=T)
-        self.Kc = self.TempResponse( P25=self.Kc_P25, E=self.Kc_E, T=T)
-        self.Ko = self.TempResponse( P25=self.Ko_P25, E=self.Ko_E, T=T)
-
-        J = self.J( I, al=self.al, Jmax=self.Jmax, th=self.th)
-        Phi2 = self.Phi2(C, I, O, J=J) 
-        A = self.A(C, I, O, Gs=self.Gs, Kc=self.Kc, Ko=self.Ko, J=J, 
-                   Vmax=self.Vmax, Tp=self.Tp, Rd=self.Rd)
-        return A, Phi2
-    
-    def PlotComponents( self, est,
-                   T=25, Imax=2100, Cmin=0, Cmax=1300, LC_C=285, CC_I=1090, O=210, 
-                   color=None, n=100, ax=None):
-        """Legacy compatibility: ignores T and uses P25 constants.
-
-        Plot a Carbon curve in ax[0] and a Light curve in x[1] at the estimator est.
-           Plot the evolution of quatiles of the sample if plot_components=False,
-           and sample is not None
-           if plot_components=True, ignore sample and only plot the model at estimator est,
-           adding each of the components Ac, Aj and Ap.
-        """
-        
-        if ax is None:
-            fig, ax = subplots( ncols=2, nrows=1, figsize=(12,5))
-        
-        self.TranslatePars(est)
-        
-        Ones = ones(n)
-        
-        ### plot carbon curve
-        C = linspace( Cmin, Cmax, num=n)
-        J = self.J( I=CC_I*Ones, al=self.al, Jmax=self.Jmax, th=self.th)
-        Aj = self.Aj( C=C, O=O*Ones, Gs=self.Gs_P25, J=J, Rd=self.Rd)
-        Ac = self.Ac( C=C, O=O*Ones, Gs=self.Gs_P25, Kc=self.Kc_P25, Ko=self.Ko_P25, 
-                     Vmax=self.Vmax, Rd=self.Rd)
-        Ap = self.Ap( self.Tp*Ones, Rd=self.Rd*Ones)
-        outline_line(ax[0].plot(C, Aj, '--', color=VIOLET if color is None else color)[0])
-        outline_line(ax[0].plot(C, Ap, ':', color=YELLOW if color is None else color)[0])
-        outline_line(ax[0].plot(C, Ac, '-', color=GREEN if color is None else color)[0])
-        ax[0].set_xlabel(self.var_info['C']['name'] + " (" + self.var_info['C']['units'] + ")")
-        ax[0].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
-        ax[0].legend(loc='lower right')
-        
-        ### plot light curve
-        I = linspace(0, Imax, num=n)
-        J = self.J( I=I, al=self.al, Jmax=self.Jmax, th=self.th)
-        Aj = self.Aj( C=LC_C*Ones, O=O*Ones, Gs=self.Gs_P25, J=J, Rd=self.Rd)
-        Ac = self.Ac( C=LC_C*Ones, O=O*Ones, Gs=self.Gs_P25, Kc=self.Kc_P25, Ko=self.Ko_P25, 
-                     Vmax=self.Vmax, Rd=self.Rd)
-        Ap = self.Ap( self.Tp*Ones, Rd=self.Rd*Ones)
-        outline_line(ax[1].plot(I, Aj, '--', color=VIOLET if color is None else color)[0])
-        outline_line(ax[1].plot(I, Ap, ':', color=YELLOW if color is None else color)[0])
-        outline_line(ax[1].plot(I, Ac, '-', color=GREEN if color is None else color)[0])
-        ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['I']['units'] + ")")
-        ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
-        ax[1].legend(loc='lower right')
-
-        return ax
-
-        
 if __name__ == "__main__":
     
     ### Example analyzing plant data using the canonical GEX_018 model

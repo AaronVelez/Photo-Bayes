@@ -78,10 +78,11 @@ class PhotoBayesModel:
         par: list of parameters to be estimated eg. [ 'Vmax', 'Ko', etc]
 
     """
-    canonical_id = None
+    model_id = None
+    is_canonical = False
     default_parameters = ()
     strict_parameters = True
-    uses_fluorescence = True  # Historical contract for models without an instrument policy.
+    uses_fluorescence = True  # Instrument families declare their observation policy.
 
     def __init__(self, var_info=None, par=None, *, _variables=None,
                  _parameters=(), _estimable=None, _factors=None):
@@ -150,7 +151,8 @@ class PhotoBayesModel:
 
     def ModelMetadata(self):
         """Serializable model identity and the actual free/fixed configuration."""
-        return {'canonical_id': self.canonical_id, 'factors': deepcopy(self.info),
+        return {'model_id': self.model_id, 'is_canonical': self.is_canonical,
+                'factors': deepcopy(self.info),
                 'inferred_parameters': list(self.par),
                 'fixed_parameters': {name: getattr(self, name)
                                      for name in self.parameter_names if name not in self.par},
@@ -187,8 +189,8 @@ class PhotoBayes:
                       T_ref (= 25, default).
                     - If 'Error' is missing, use one single error
                       Error_ref (= 1, default).
-                    - GasExchange canonical models fit only A, even if Phi2
-                      exists. Historical models retain their fluorescence policy.
+                    - GasExchange models fit only A, even if Phi2 exists.
+                      Other instrument families declare their observation policy.
                     - If 'Phi2_Error' is missing, use one single error
                       Phi2_Error_ref (=1 default).
                     
@@ -218,7 +220,7 @@ class PhotoBayes:
             self.Phi2_available = True
             if 'Phi2_Error' in Data.keys():
                 self.Phi2_sig = Data['Phi2_Error'].to_numpy()
-                self.Phi2_Error = self.Phi2_sig  # Historical public attribute.
+                self.Phi2_Error = self.Phi2_sig
             else:
                 self.Phi2_sig = ones(self.m)*Phi2_Error_ref # No error, 1 as reference value                
         else:
@@ -456,8 +458,8 @@ class PhotoBayes:
         Construct the same model (including its parameter order) before loading.
         Archives restore effective observations and numerical model attributes;
         version-2 uniform/normal priors and variable metadata are restored too.
-        Version-1 archives and legacy text chains remain readable with GEX_014.
-        Canonical models reject unidentified text chains unless the caller
+        Archives must match the model class and parameter order.
+        Registered models reject unidentified text chains unless the caller
         explicitly opts in with allow_unverified=True; provenance is then unknown.
         """
         archive = Path(str(fnam) + '.npz')
@@ -469,11 +471,13 @@ class PhotoBayes:
                         metadata['parameters'] != list(self.model.par) or
                         metadata['model_class'] != model_class):
                     raise ValueError("The saved model and parameter order must match this PhotoBayes instance.")
-                if self.model.canonical_id is not None:
+                if self.model.model_id is not None:
                     identity = metadata.get('model', {})
-                    if (identity.get('canonical_id') != self.model.canonical_id or
+                    saved_model_id = identity.get('model_id', identity.get('canonical_id'))
+                    if (saved_model_id != self.model.model_id or
+                            identity.get('is_canonical', self.model.is_canonical) != self.model.is_canonical or
                             identity.get('factors') != self.model.info):
-                        raise ValueError('The saved canonical model identity and seven factors must match.')
+                        raise ValueError('The saved model identifier, canonical status and seven factors must match.')
                 restored_priors = None
                 if metadata['format_version'] == 2:
                     distributions = {'uniform': uniform, 'norm': norm}
@@ -512,18 +516,16 @@ class PhotoBayes:
                         self.model.kinetics_source = kinetics['source']
                 self.m = len(self.Aobs)
         else:
-            if self.model.canonical_id is not None and not allow_unverified:
-                raise ValueError('Text-only chains have no model identity. Load with the historical '
-                                 'model, or explicitly use allow_unverified=True for known external results.')
+            if self.model.model_id is not None and not allow_unverified:
+                raise ValueError('Text-only chains have no model identity. Use allow_unverified=True '
+                                 'only when the model and parameter order are known.')
             self.ptw.LoadtwalkOutput(str(fnam), ndmin=2)
             for name in ('Outputp', 'Output_u', 'Acc', 'iat', 'kercall', 'Dim',
                          'x', 'xp', 'u', 'up', 'll_e', 'prior_e'):
                 self.ptw.__dict__.pop(name, None)
             self.__dict__.pop('map_estimate', None)
             self.__dict__.pop('saved_metadata', None)
-            self.run_info = {'diagnostics': 'not_run', 'source': 'legacy_text'}
-            if self.model.canonical_id is not None:
-                self.run_info['source'] = 'unverified_text'
+            self.run_info = {'diagnostics': 'not_run', 'source': 'unverified_text'}
         self.figures = {}
     
     def PlotTs(self, par=-1, burn_in=0, iat=1, end=-1, ax=None, ylabel=None, **kwargs):

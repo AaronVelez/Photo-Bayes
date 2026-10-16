@@ -16,7 +16,7 @@ Photo-Bayes provides Bayesian inference of photosynthetic model parameters using
 The code is organized into the following modules:
 
 - [PhotoBayes.py](PhotoBayes.py): inference engine, priors, likelihood, MCMC execution, diagnostics, and saving/loading numerical results.
-- [PHB_FvCB.py](PHB_FvCB.py): canonical `GEX_018` and `GEX_020` models, the historical `GEX_014` compatibility class, and fitted-curve plotting.
+- [PHB_FvCB.py](PHB_FvCB.py): FvCB photosynthesis models and fitted-curve plotting.
 - [ReadData.py](ReadData.py): readers and preprocessing helpers for the supported experimental data formats.
 - [pyplotfuncmc.py](pyplotfuncmc.py) and [plotstyle.py](plotstyle.py): posterior uncertainty plots and shared figure styling.
 
@@ -35,12 +35,17 @@ The specification pins Python and runtime package versions from the working `dat
 
 Validation has used `data_science_global` on Windows x86-64. Fresh-environment solving and installation remain unverified because the local Conda dry run encountered a package-cache permission error. Linux and macOS have not been validated. The file specifies runtime versions; it does not lock every transitive dependency or binary build.
 
-## Reference models
+## Model framework
 
-`GEX_018` implements GasExchange / FvCB3 / CcEqualsCi / JLightNRH /
-AlphaLumped / LitTemp / PRClosed. `GEX_020` uses the same factors with
-InferConstants: it additionally allows inference of `Kc_P25`, `Ko_P25` and
-`Gs_P25`, while keeping activation energies fixed. Both use only assimilation
+Model identifiers and factor combinations follow `models.tex` in the companion
+Photo-Bayes paper repository, which is the authoritative model registry.
+GEX-018 is the canonical reference model.
+
+The shared factors are GasExchange / FvCB3 / CcEqualsCi / JLightNRH /
+AlphaLumped / PRClosed. The implemented kinetics modes are LitTemp and
+InferConstants. LitTemp fixes the reference constants; InferConstants allows
+inference of `Kc_P25`, `Ko_P25` and `Gs_P25`. Activation energies remain fixed
+in both modes. The models use only assimilation
 in the likelihood, even when fluorescence columns exist, and scale Γ* by
 `O/O_ref` (default `O_ref=210` mmol/mol).
 
@@ -52,10 +57,10 @@ validating `par`; metadata belongs to each instance.
 ```text
 PhotoBayesModel → GasExchange → FvCB3 → CcEqualsCi → JLightNRH → AlphaLumped
                                                               ├─ LitTemp → GEX_018 + PRClosed
-                                                              └─ InferConstants → GEX_020 + PRClosed
+                                                              └─ InferConstants
 ```
 
-`Eval(C, I, O, T, x)` returns assimilation and a legacy `J/I` diagnostic, zero in
+`Eval(C, I, O, T, x)` returns assimilation and a `J/I` diagnostic, zero in
 darkness, which is not calibrated fluorescence. `C`, `I`, `O` are equal-length
 one-dimensional vectors; `T` is scalar or a matching vector in °C.
 `PlotComponents` uses the same calculations as `Eval`:
@@ -75,10 +80,10 @@ Gs(T,O) = TempResponse(Gs_P25, Gs_E, T) * O/O_ref
 limit at `th=0` and zero transport in darkness or with zero capacity. Invalid
 inputs and singularities raise errors without arbitrary denominator offsets.
 
-The default parameter order is the table order below; GEX-018 estimates the first
-six and GEX-020 additionally estimates the three reference constants. The
-intervals are configurable, inherited operational priors, not prescriptions of
-the model catalogue.
+The default parameter order follows the table below. The canonical model
+estimates the first six parameters; InferConstants also makes the three reference
+constants available for inference. The intervals are configurable operational
+priors, not prescriptions of the model catalogue.
 
 | Parameter | Initial value | Uniform interval | Fixed activation energy |
 | --- | ---: | --- | --- |
@@ -103,25 +108,19 @@ fixed values. Energies and derived `Kc`, `Ko`, `Gs` cannot be estimated. Configu
 priors before creating `PhotoBayes`, for example:
 
 ```python
-from PHB_FvCB import GEX_020
+from PHB_FvCB import GEX_018
 
-model = GEX_020(par=['Gs_P25', 'Vmax', 'Tp'], Ko_P25=310., O_ref=210.)
+model = GEX_018(par=['Vmax', 'Tp'], Ko_P25=310., O_ref=210.)
 model.al = 0.32
-model.var_info['Gs_P25']['supp'] = [10., 80.]
+model.var_info['Vmax']['supp'] = [60., 140.]
 # fit = PhotoBayes(data, model, T_ref=None)
 ```
 
-`GEX_014` retains its historical oxygen-independent Γ*, subtractive NRH,
-`J/(I+1e-6)` diagnostic, fluorescence likelihood and reference-temperature
-component plots. Its Python name is not the current catalogue's GEX-014, and
-it is not an alias for GEX-018. Assimilation agrees at `O=210` for equivalent
-configurations; agreement is not expected away from that oxygen reference.
-There is no `GEX_017` alias.
-
-New version-2 archives record model identity, all seven factors, parameter order,
+Version-2 archives record the registered `model_id`, an `is_canonical` flag,
+all seven factors, parameter order,
 fixed kinetic configuration with units/references, variable metadata and priors.
-Version-1 archives remain readable with the matching historical class. Canonical
-models reject unidentified text-only chains unless explicitly loaded with
+Loading checks the model class, registered identity and parameter order.
+Models reject unidentified text-only chains unless explicitly loaded with
 `allow_unverified=True`; these retain an unverified-source marker.
 
 ## Example
@@ -203,19 +202,18 @@ The printed table reports posterior means, medians, and the bounds of central 95
 Outputs are saved in the ignored `runs/example/` directory:
 
 - `example_Output.csv`: the complete stored MCMC chain in t-walk's whitespace-separated format, despite the filename extension.
-- `example_Output.csv.npz`: a lossless numerical archive with the chain, model/data values, canonical identity, seven factors, inferred parameters, fixed kinetic configuration with units/references, priors and run metadata.
+- `example_Output.csv.npz`: a lossless numerical archive with the chain, model/data values, registered model identity and canonical status, seven factors, inferred parameters, fixed kinetic configuration with units/references, priors and run metadata.
 - `example_fit.png`: the paired fitted curves.
 - `example_trace.png`: the posterior-energy trace produced by the diagnostics.
 
 This is an introductory run with 100,000 iterations and 20,000 discarded as burn-in. Inspect the acceptance rates, integrated autocorrelation time, trace, and sampler warnings; assess mixing for the individual parameters and repeat with longer or independent runs as needed before using the estimates for research. Also assess agreement between the fitted curves and observations. Completing the run alone does not establish convergence.
 
-The earlier version of this 100,000-iteration example was executed with historical `GEX_014` in `data_science_global` on Windows. That validation emitted `overflow encountered in exp` and `Not enough lag to calculate IAT` warnings; convergence was not established. The updated canonical version above has not been rerun for 100,000 iterations.
+The 100,000-iteration example above has not yet been validated with the registered models.
 
-Validation on 2026-10-16 in `data_science_global` on Windows passed 20 synthetic
-checks, including 16 pre-refactor legacy cases and their plots, independent
+Validation on 2026-10-16 in `data_science_global` on Windows covered independent
 equations, kinetic sensitivity, NRH boundaries, parameter subsets, inheritance,
 fluorescence policy and archive round trips. Equation comparisons used
 `rtol=2e-12, atol=2e-12`; high-precision NRH comparisons used `rtol=3e-15, atol=0`.
-Both canonical models completed 120-iteration MCMC checks with finite chains.
+Short MCMC integration checks completed 120 iterations per model with finite chains.
 These checks establish numerical consistency and integration, not convergence,
 kinetic identifiability or physiological adequacy for a particular dataset.
