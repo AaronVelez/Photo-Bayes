@@ -8,17 +8,20 @@ Created on Fri Oct 29 11:33:08 2021
 
 from numpy import zeros, quantile, append, array, isnan, histogram, arange, ceil, floor, meshgrid, linspace
 #from scipy.interpolate import interp1d
+from matplotlib import colormaps
 from matplotlib.pylab import plot, hist, subplots
 from matplotlib.colors import to_rgba
 from plotstyle import (CMAP, VIOLET, YELLOW, PREDICTIVE_BLUE, BAND_EDGE_ALPHA,
                        role_color, predictive_line, style_yellow_line)
 
 
-def _fill_quantile_gradient(ax, x, solns, outer_q, color, drop_nan=False, min_samples=0):
-    """Render nested central intervals, compensating alpha for overlapping fills.
+def _fill_quantile_gradient(ax, x, solns, outer_q, color=None, drop_nan=False, min_samples=0):
+    """Render central intervals with opaque viridis or an explicit color gradient.
 
     Extra quantiles only control the shading; public helpers return their
-    original quantiles. Retain each helper's existing missing-sample policy.
+    original quantiles. Viridis runs from violet at the median to yellow at the
+    outer interval, below observations. Explicit colors retain compensated
+    opacity. Retain each helper's existing missing-sample policy.
     """
     max_coverage = 1 - 2 * outer_q
     if max_coverage <= 0:
@@ -32,15 +35,23 @@ def _fill_quantile_gradient(ax, x, solns, outer_q, color, drop_nan=False, min_sa
             values = values[~isnan(values)]
         bounds[:, j] = (quantile(values, probs) if values.size > min_samples
                         else float('nan'))
-    r, g, b, alpha = to_rgba(color)
+    cmap = colormaps[CMAP] if color is None else None
+    if color is not None:
+        r, g, b, alpha = to_rgba(color)
     accumulated = 0.0
     for i, central in enumerate(coverage):
-        target = alpha * (1 - (1 - BAND_EDGE_ALPHA) * central / max_coverage)
-        layer_alpha = (target - accumulated) / (1 - accumulated)
+        if cmap is not None:
+            facecolor = cmap(central / max_coverage)
+            layer_alpha = 1.0
+        else:
+            target = alpha * (1 - (1 - BAND_EDGE_ALPHA) * central / max_coverage)
+            layer_alpha = (target - accumulated) / (1 - accumulated)
+            facecolor = (r, g, b)
+            accumulated = target
         ax.fill_between(x, bounds[i], bounds[len(coverage) + i],
-                        facecolor=(r, g, b), alpha=layer_alpha,
-                        edgecolor='none', linewidth=0, antialiased=False, zorder=2)
-        accumulated = target
+                        facecolor=facecolor, alpha=layer_alpha,
+                        edgecolor='none', linewidth=0, antialiased=False,
+                        zorder=0.5 if cmap is not None else 2)
 
 
 def PlotFuncAtMC( f, x, sample, ax=None, color=None, histtype='bar'):
@@ -58,19 +69,20 @@ def PlotFuncAtMC( f, x, sample, ax=None, color=None, histtype='bar'):
     return ax, solns
 
 
-def PlotFuncEvolveMC( f, x, sample, q=[0.10,0.25], ax=None, fill=True, color=None, med_col=None):
+def PlotFuncEvolveMC( f, x, sample, q=[0.025,0.25], ax=None, fill=True, color=None, med_col=None):
     """Plot evolution of quantiles q of $f_\theta(x)$, x a 1D array of values.
         for every $\theta$ in MC sample.
         q: quantiles below 0.5, these will be repeated with 1-q to make quantiles ranges.
         fill: If True, shade central intervals up to the outermost q pair with
-            a blue-to-white gradient; otherwise draw each requested quantile.
+            viridis; explicit color selects a single-color opacity gradient.
+            Otherwise draw each requested quantile.
         med_col: median color (violet by default). Returned quantiles are unchanged.
     """
 
     if ax == None:
         fig, ax = subplots()
 
-    color = PREDICTIVE_BLUE if color is None else color
+    line_color = PREDICTIVE_BLUE if color is None else color
     med_col = VIOLET if med_col is None else med_col
     q = array(q)
     q = append(append( q, [0.5]), 1-q)
@@ -93,14 +105,14 @@ def PlotFuncEvolveMC( f, x, sample, q=[0.10,0.25], ax=None, fill=True, color=Non
             _fill_quantile_gradient(ax, x, solns, min(q), color)
     else:
         for i in range(n):
-            style_yellow_line(ax.plot(x, quan[i,:], '--', color=color, linewidth=0.5)[0])
+            style_yellow_line(ax.plot(x, quan[i,:], '--', color=line_color, linewidth=0.5)[0])
     ###Plot the median
     predictive_line(ax.plot(x, quan[k,:], color=med_col, zorder=3)[0], median=True)
 
     return ax, quan
 
 
-def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_col=None, label="",
+def PlotSolnsMC( x, solns, q=[0.025,0.25], ax=None, fill=True, color=None, med_col=None, label="",
                  show_mean=False, mean_col=None):
     """Plot evolution of quantiles q of $f_\theta(x)$
         for every $\theta$ in MC sample.
@@ -108,7 +120,8 @@ def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_co
          $f_{\theta^{(t)}}(x); T=0,1,\ldots,m-1$.
        q: quantiles below 0.5, these will be repeated with 1-q to make quantiles ranges.
        fill: If True, shade central intervals up to the outermost q pair with
-           a blue-to-white gradient; otherwise draw each requested quantile.
+           viridis; explicit color selects a single-color opacity gradient.
+           Otherwise draw each requested quantile.
        med_col: median color (violet by default). Returned quantiles are unchanged.
        show_mean: also draw the posterior mean of the predictions, in yellow
            unless mean_col is supplied. Use the same valid draws as the median.
@@ -117,7 +130,7 @@ def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_co
     if ax == None:
         fig, ax = subplots()
 
-    color = PREDICTIVE_BLUE if color is None else color
+    line_color = PREDICTIVE_BLUE if color is None else color
     med_col = VIOLET if med_col is None else med_col
     q = array(q)
     q = append(append( q, [0.5]), 1-q)
@@ -150,7 +163,7 @@ def PlotSolnsMC( x, solns, q=[0.10,0.25], ax=None, fill=True, color=None, med_co
                                     drop_nan=True, min_samples=100)
     else:
         for i in range(n):
-            style_yellow_line(ax.plot(x, quan[i,:], '--', color=color, linewidth=0.5)[0])
+            style_yellow_line(ax.plot(x, quan[i,:], '--', color=line_color, linewidth=0.5)[0])
     if show_mean:
         predictive_line(ax.plot(x, prediction_mean,
                                 color=YELLOW if mean_col is None else mean_col,

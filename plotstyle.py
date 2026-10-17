@@ -11,7 +11,7 @@ ORANGE = '#E66101'
 OUTLINE = '#303030'
 PALETTE = (GREEN, VIOLET, YELLOW)
 CMAP = 'viridis'
-# Approved predictive-band palette D; density maps still use viridis.
+# Explicit single-color band overrides; default interval shading uses CMAP.
 PREDICTIVE_BLUE = '#004CFF'
 BAND_EDGE_ALPHA = 0.16
 LINE_WIDTH = 0.9
@@ -93,18 +93,21 @@ def prediction_legend(axes, handles):
                          frameon=False)
 
 
-def prediction_scale(axes, color=None, coverage=0.8, compact=False):
+def prediction_scale(axes, color=None, coverage=0.95, compact=False):
     """One shared scale for central predictive intervals (not density).
 
-    Add after laying out the parent axes. The color/opacity matches the bands;
+    Add after laying out the parent axes. Viridis matches the default bands;
+    an explicit color selects the matching single-color opacity scale.
     coverage is the probability between the lower and upper quantiles.
     compact: place a short scale beside prediction_legend in the figure footer.
     """
     axes = list(axes)
-    color = PREDICTIVE_BLUE if color is None else color
-    r, g, b, alpha = to_rgba(color)
-    cmap = LinearSegmentedColormap.from_list('photobayes_intervals',
-        [(r, g, b, alpha), (r, g, b, alpha * BAND_EDGE_ALPHA)], N=256)
+    if color is None:
+        cmap = colormaps[CMAP]
+    else:
+        r, g, b, alpha = to_rgba(color)
+        cmap = LinearSegmentedColormap.from_list('photobayes_intervals',
+            [(r, g, b, alpha), (r, g, b, alpha * BAND_EDGE_ALPHA)], N=256)
     mappable = ScalarMappable(norm=Normalize(0, coverage * 100), cmap=cmap)
     if compact:
         figure = axes[0].figure

@@ -6,7 +6,7 @@ import numpy as np
 from numpy import argmin, ones, linspace, zeros, exp
 from scipy.constants import R  # J mol^-1 K^-1
 from matplotlib.pylab import subplots, close, rcParams
-from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, PREDICTIVE_BLUE, role_color,
+from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, role_color,
                        outline_line, predictive_line, prediction_legend, prediction_scale)
 from pyplotfuncmc import PlotSolnsMC
 from PhotoBayes import PhotoBayesModel, PhotoBayes
@@ -169,7 +169,7 @@ class FvCB3(GasExchange):
                    color=None, med_col=None, q_color=None, n=100, ax=None,
                    show_scale=True, mean_col=None, estimate_label="Estimate"):
         """Plot a Carbon curve in ax[0] and a Light curve in x[1] at the estimator est.
-           With sample, show unchanged blue central quantile bands, a violet
+           With sample, show viridis central 95% quantile bands, a violet
            median and the yellow mean of the predictions (not the model at
            mean parameters). The orange curve is the model at est; callers
            providing a MAP can identify it with estimate_label="MAP".
@@ -177,8 +177,8 @@ class FvCB3(GasExchange):
            legend below the panels, including labeled observations if present.
            Panel boxes contain only their fixed experimental conditions.
            show_scale: add a compact shared quantile scale beside the legend.
-           Explicit color (estimate), mean_col, med_col and q_color override
-           the defaults.
+           Explicit color (estimate), mean_col and med_col override defaults.
+           q_color selects a single-color band; None uses viridis.
         """
         
         if ax is None:
@@ -186,7 +186,6 @@ class FvCB3(GasExchange):
 
         color = ORANGE if color is None else color
         med_col = VIOLET if med_col is None else med_col
-        q_color = PREDICTIVE_BLUE if q_color is None else q_color
         
         self.TranslatePars(est)
         
