@@ -20,14 +20,19 @@ from importlib.metadata import version
 from pathlib import Path
 
 from numpy import array, ones, where, outer, linspace, zeros
-from numpy import asarray, ceil, isfinite, load, savez_compressed
+from numpy import asarray, argmin, ceil, isfinite, load, median, savez_compressed
 from numpy import max as np_max
 from numpy import sum as np_sum
 from scipy.stats import uniform, norm
 
 from matplotlib.pylab import subplots, rcParams
+from matplotlib.cbook import normalize_kwargs
+from matplotlib.lines import Line2D
+from matplotlib.patches import PathPatch
 rcParams['font.size'] = 14.0
 from seaborn import kdeplot
+from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, OUTLINE, role_color, reference_line,
+                       outline_line, observation_style, style_yellow_line, predictive_line)
 
 from pytwalk import pytwalk 
 
@@ -337,7 +342,7 @@ class PhotoBayes:
         self.ptw.iat = int(ceil(raw_iat).item())
         print("Integrated Autocorrelation Time: %d, IAT/n: %7.1f"
               % (self.ptw.iat, self.ptw.iat / self.n))
-        ax = self.ptw.PlotTs(par=par, burn_in=burn_in, end=end)
+        ax = self.PlotTs(par=par, burn_in=burn_in, end=end)
         self.figures['trace'] = ax.figure
         self.run_info.update(diagnostics='completed', diagnostic_burn_in=burn_in,
                              diagnostic_end=end, diagnostic_column=par,
@@ -440,7 +445,25 @@ class PhotoBayes:
             self.run_info = {'diagnostics': 'not_run', 'source': 'legacy_text'}
         self.figures = {}
     
-    def PlotAllPost( self, burn_in, kde=False, par_list=None, ax=None, **kwargs):
+    def PlotTs(self, par=-1, burn_in=0, iat=1, end=-1, ax=None, ylabel=None, **kwargs):
+        """Style t-walk's trace after plotting, preserving its data and sign."""
+        if isinstance(par, str):
+            par = self.fpi(par)
+            if par < 0:
+                raise ValueError('Trace parameter must identify one model parameter.')
+        previous = len(ax.lines) if ax is not None else 0
+        ax = self.ptw.PlotTs(par=par, burn_in=burn_in, iat=iat, end=end,
+                             ax=ax, ylabel=ylabel, **kwargs)
+        color = role_color(ax, ('trace', par),
+                           kwargs.get('color', kwargs.get('c')))
+        for line in ax.lines[previous:]:
+            line.set_color(color)
+            style_yellow_line(line)
+        return ax
+
+    def PlotAllPost( self, burn_in, kde=False, par_list=None, ax=None,
+                     reference_color=None, show_summaries=True, show_legend=True,
+                     summary_colors=None, **kwargs):
         """Plot all marginal posteriors
             burn_in: burn in to be used.
             kde: If True, plot the marginals using Kernel Density Estimation, using
@@ -453,8 +476,18 @@ class PhotoBayes:
                     If ax=None,  nrows= (n+1) // 2, ncols=2 figure is creted,
                     to hold all plots.
             
-            If self.par_true is not None, adds a black mark at the 'true' value
-                    for each plot.
+            Show the mean (yellow), median (violet) and joint MAP component
+            (orange), with full-height, one-third-cycle offset dashed lines.
+            Mean and median use the plotted draws after burn-in, including
+            histogram start/end/iat selections. The MAP is the minimum-energy
+            stored joint draw, as in AnalyzePlantClassic, not the marginal mode.
+            show_summaries=False omits these three markers. summary_colors may
+            override 'mean', 'median' and 'map' independently.
+            show_legend: use a shared legend for a newly created figure, or
+            panel legends when the caller supplies axes.
+            If self.par_true is not None, also label its full-height reference.
+            reference_color overrides its neutral dark color.
+            KDEs use opaque fills and a 0.6 pt border; color overrides are retained.
             
             returns: ax .
         """
@@ -464,24 +497,72 @@ class PhotoBayes:
         else:
             n = len(par_list)
         
+        tight_layout = ax is None
         if ax is None:
             fig, ax= subplots( nrows= (n+1) // 2, ncols=2, figsize=(10,9))
-            tight_layout = True
         ax = ax.flatten()
+
+        colors = dict(mean=YELLOW, median=VIOLET, map=ORANGE)
+        if summary_colors is not None:
+            colors.update(summary_colors)
+        if show_summaries:
+            start, end, step = burn_in, None, 1
+            if not kde:
+                start = kwargs.get('start', -1)
+                start = start if start > 0 else burn_in
+                end = kwargs.get('end', -1)
+                end = self.ptw.T if end == -1 else end
+                step = kwargs.get('iat', 1)
+            sample = self.ptw.Output[start:end:step, :-1]
+            if sample.shape[0] == 0:
+                raise ValueError('Posterior summaries require at least one plotted draw.')
+            posterior_mean = sample.mean(axis=0)
+            posterior_median = median(sample, axis=0)
+            joint_map = self.ptw.Output[argmin(self.ptw.Output[:, -1]), :-1]
+        legend_handles = []
         
         for i,par in enumerate(par_list):
             par = self.fpi(par)
+            style = dict(kwargs)
+            if 'color' not in style and 'c' not in style:
+                style['color'] = role_color(ax[i], 'density')
             if kde:
-                kdeplot( self.ptw.Output[burn_in:, par], ax=ax[i], **kwargs)
+                style.update(fill=True, alpha=1, linewidth=0.6)
+                style.pop('lw', None)
+                if 'edgecolor' not in style and 'ec' not in style:
+                    style['edgecolor'] = OUTLINE
+                kdeplot( self.ptw.Output[burn_in:, par], ax=ax[i], **style)
             else:
-                self.ptw.PlotMarg( par=par, burn_in=burn_in, ax=ax[i], **kwargs)
+                self.ptw.PlotMarg( par=par, burn_in=burn_in, ax=ax[i], **style)
+            handles = []
+            if show_summaries:
+                for value, key, label, phase in (
+                        (posterior_mean[par], 'mean', 'Posterior mean', 0),
+                        (posterior_median[par], 'median', 'Posterior median', 6),
+                        (joint_map[par], 'map', 'MAP', 12)):
+                    handles.append(predictive_line(ax[i].axvline(
+                        value, color=colors[key], label=label, zorder=4), phase=phase))
             if self.par_true is not None:
-                ax[i].axvline( x=self.par_true[i], ymax=0.1, color='black')
-            pid = self.model.par[i]
+                ref_color = OUTLINE if reference_color is None else reference_color
+                reference = reference_line(ax[i], self.par_true[par], ref_color)
+                reference.set_label('True value')
+                handles.append(reference)
+            if show_legend and handles:
+                if tight_layout:
+                    legend_handles = handles
+                else:
+                    ax[i].legend(handles=handles, loc='best', fontsize=10, handlelength=2.8)
+            pid = self.model.par[par]
             ax[i].set_xlabel( self.model.var_info[pid]['name'] + " (" + self.model.var_info[pid]['units'] + ")")
             ax[i].set_ylabel("Density")
         if tight_layout:
-            fig.tight_layout()
+            if legend_handles:
+                fig.legend(handles=legend_handles, loc='lower center',
+                           bbox_to_anchor=(0.5, 0.008), ncols=len(legend_handles),
+                           fontsize=12, handlelength=2.8, frameon=False)
+                fig.tight_layout(rect=(0, 0.055, 1, 1))
+            else:
+                fig.tight_layout()
         return ax
     
     def PlotEnergyBP( self, burn_in, thin=1, positions=[1], showfliers=False, ax=None, **kwargs):
@@ -499,12 +580,29 @@ class PhotoBayes:
 
         if ax is None:
             _, ax = subplots()
+        # Style each part of this one energy distribution without changing geometry.
+        for part in ('box', 'whisker', 'cap', 'median', 'mean', 'flier'):
+            artist = PathPatch if part == 'box' and kwargs.get('patch_artist', False) else Line2D
+            props = normalize_kwargs(kwargs.get(part + 'props', {}), artist)
+            if part in ('mean', 'flier'):
+                props.setdefault('markeredgecolor', props.get('color', GREEN))
+                props.setdefault('markerfacecolor', props.get('color', GREEN))
+            if part == 'box' and kwargs.get('patch_artist', False):
+                if 'color' not in props:
+                    props.setdefault('edgecolor', GREEN)
+                    props.setdefault('facecolor', GREEN)
+            else:
+                props.setdefault('color', GREEN)
+            kwargs[part + 'props'] = props
+        previous = len(ax.lines)
         ax.boxplot( self.ptw.Output[burn_in::thin,-1], positions=positions, showfliers=showfliers, **kwargs)
+        for line in ax.lines[previous:]:
+            style_yellow_line(line)
         return ax
         
     def Plot_A_C( self, x, ox='low', sel=True, T=25, 
-                 marker='*', linestyle=None, color=None, data_color='black', 
-                 ax=None):
+                 marker='*', linestyle=None, color=None, data_color=None,
+                 ax=None, show_model=True):
         """Plot the A/C projection of the model and data with parameters x, 
                 in Axes ax .
             For Oxigen os='low' or 'high'           
@@ -512,8 +610,9 @@ class PhotoBayes:
           size of the data (e.g. a selection over the Carbon curve experiment in
             conventional data). 
           If sel=True, no additoional selection is used.
-          If linestyle is not None use linestyle (e.g. '-') and plot the model with
-           lines, instead of using ax.scatter .
+          If linestyle is not None, plot the model with solid outlined lines
+           instead of using ax.scatter.
+          Set show_model=False to draw only the selected observations.
 
            returns ax
         """
@@ -522,25 +621,25 @@ class PhotoBayes:
         
         if ox == "low":
             sel = (self.O <  self.lot) * sel
-            color='blue'
         else:
             sel = (self.O >= self.lot) * sel
-            color='green' # High
-        
-        A, Phi2 = self.model.Eval( C=self.C[sel], I=self.I[sel], O=self.O[sel], T=T, x=x)
-        if linestyle is not None:
-            ax.plot(self.C[sel], A, linestyle=linestyle, c=color)
-        else:
-            ax.scatter( self.C[sel], A, marker=marker, c=color, alpha=0.5)
-        ax.scatter( self.C[sel], self.Aobs[sel], marker='.', color=data_color)
+        data_color = role_color(ax, ('observations', ox), GREEN if data_color is None else data_color)
+        if show_model:
+            color = role_color(ax, ('model', ox), color)
+            A, Phi2 = self.model.Eval( C=self.C[sel], I=self.I[sel], O=self.O[sel], T=T, x=x)
+            if linestyle is not None:
+                outline_line(ax.plot(self.C[sel], A, color=color, zorder=3)[0], solid=True)
+            else:
+                ax.scatter( self.C[sel], A, marker=marker, c=color, alpha=0.5)
+        ax.scatter(self.C[sel], self.Aobs[sel], label='Observations', **observation_style(data_color))
         
         ax.set_xlabel(self.model.var_info['C']['name'] + " (" + self.model.var_info['C']['units'] + ")")
         ax.set_ylabel(self.model.var_info['A']['name'] + " (" + self.model.var_info['A']['units'] + ")")
         return ax
 
     def Plot_A_I( self, x, ox='low', sel=True, T=25, 
-                 marker='*', linestyle=None, color=None, data_color='black', 
-                 ax=None):
+                 marker='*', linestyle=None, color=None, data_color=None,
+                 ax=None, show_model=True):
         """Plot the the A/I projection model and data with parameters x,
                in Axes ax .
             For Oxigen os='low' or 'high'           
@@ -548,8 +647,9 @@ class PhotoBayes:
           size of the data (e.g. a selection over the Light curve experiment in
             conventional data). 
           If sel=True, no additoional selection is used.
-          If linestyle is not None use linestyle (e.g. '-') and plot the model with
-           lines, instead of using ax.scatter .
+          If linestyle is not None, plot the model with solid outlined lines
+           instead of using ax.scatter.
+          Set show_model=False to draw only the selected observations.
 
            returns ax
         """
@@ -558,20 +658,18 @@ class PhotoBayes:
         
         if ox == "low":
             sel = (self.O <  self.lot) * sel
-            if color is None:
-                color='blue'
         else:
             sel = (self.O >= self.lot) * sel
-            if color is None:
-                color='green' # High
-        
-        A, Phi2 = self.model.Eval( C=self.C[sel], I=self.I[sel], O=self.O[sel], T=T, x=x)
-        if linestyle is not None:
-            ax.plot( self.I[sel], A, linestyle=linestyle, color=color)
-        else:
-            ax.scatter( self.I[sel], A, marker=marker, color=color, alpha=0.5)
+        data_color = role_color(ax, ('observations', ox), GREEN if data_color is None else data_color)
+        if show_model:
+            color = role_color(ax, ('model', ox), color)
+            A, Phi2 = self.model.Eval( C=self.C[sel], I=self.I[sel], O=self.O[sel], T=T, x=x)
+            if linestyle is not None:
+                outline_line(ax.plot(self.I[sel], A, color=color, zorder=3)[0], solid=True)
+            else:
+                ax.scatter( self.I[sel], A, marker=marker, color=color, alpha=0.5)
         ### Plot data
-        ax.scatter( self.I[sel], self.Aobs[sel], marker='.', color=data_color)
+        ax.scatter(self.I[sel], self.Aobs[sel], label='Observations', **observation_style(data_color))
 
         ax.set_xlabel(self.model.var_info['I']['name'] + " (" + self.model.var_info['I']['units'] + ")")
         ax.set_ylabel(self.model.var_info['A']['name'] + " (" + self.model.var_info['A']['units'] + ")")
@@ -579,7 +677,7 @@ class PhotoBayes:
         return ax
             
     def Plot_A_proj( self, x, ox='high', sel_A_C=True, sel_A_I=True, T=25, 
-                    marker='*', linestyle=None, ax=None):
+                    marker='*', linestyle=None, ax=None, show_model=True):
         """Plot the model and data with parameters x,
            in ax[0] the A/C projection and in ax[1] the A/I projection.
             For Oxigen os='low' or 'high'.
@@ -588,20 +686,21 @@ class PhotoBayes:
             experiment in conventional data). 
            If sel=True, no additoional selection is used.
            
-           If linestyle is not None use linestyle (e.g. '-') and plot the model with
-           lines, instead of using ax.scatter .
+           If linestyle is not None, plot the model with solid outlined lines
+           instead of using ax.scatter.
+           Set show_model=False to draw only the selected observations.
 
            returns ax
         """
         if ax is None:
             _, ax = subplots( nrows=1, ncols=2, figsize=(12,5))
-        self.Plot_A_C( x=x, ox=ox, sel=sel_A_C, T=T, marker=marker, linestyle=linestyle, ax=ax[0])
-        self.Plot_A_I( x=x, ox=ox, sel=sel_A_I, T=T, marker=marker, linestyle=linestyle, ax=ax[1])
+        self.Plot_A_C( x=x, ox=ox, sel=sel_A_C, T=T, marker=marker, linestyle=linestyle, ax=ax[0], show_model=show_model)
+        self.Plot_A_I( x=x, ox=ox, sel=sel_A_I, T=T, marker=marker, linestyle=linestyle, ax=ax[1], show_model=show_model)
         
         return ax
 
     def Plot_Phi2_proj( self, x, ox='low', sel=True, T=25, 
-                 marker='*', linestyle=None, color=None, data_color='black', 
+                 marker='*', linestyle=None, color=None, data_color=None,
                  ax=None):
         """Plot the the Phi2/I projection model and data with parameters x,
                in Axes ax .
@@ -610,8 +709,8 @@ class PhotoBayes:
           size of the data (e.g. a selection over the Light curve experiment in
             conventional data). 
           If sel=True, no additoional selection is used.
-          If linestyle is not None use linestyle (e.g. '-') and plot the model with
-           lines, instead of using ax.scatter .
+          If linestyle is not None, plot the model with solid outlined lines
+           instead of using ax.scatter.
 
            returns ax
         """
@@ -624,20 +723,18 @@ class PhotoBayes:
         
         if ox == "low":
             sel = (self.O <  self.lot) * sel
-            if color is None:
-                color='blue'
         else:
             sel = (self.O >= self.lot) * sel
-            if color is None:
-                color='green' # High
+        data_color = role_color(ax, ('observations', ox), GREEN if data_color is None else data_color)
+        color = role_color(ax, ('model', ox), color)
         
         A, Phi2 = self.model.Eval( C=self.C[sel], I=self.I[sel], O=self.O[sel], T=T, x=x)
         if linestyle is not None:
-            ax.plot( self.I[sel], Phi2, linestyle=linestyle, color=color)
+            outline_line(ax.plot(self.I[sel], Phi2, color=color, zorder=3)[0], solid=True)
         else:
             ax.scatter( self.I[sel], Phi2, marker=marker, color=color, alpha=0.5)
         ### Plot data
-        ax.scatter( self.I[sel], self.Phi2[sel], marker='.', color=data_color)
+        ax.scatter(self.I[sel], self.Phi2[sel], **observation_style(data_color))
 
         ax.set_xlabel(self.model.var_info['I']['name'] + " (" + self.model.var_info['I']['units'] + ")")
         ax.set_ylabel(self.model.var_info['Phi2']['name'] + " (" + self.model.var_info['Phi2']['units'] + ")")
@@ -653,14 +750,12 @@ class PhotoBayes:
         
         if ox == "low":
             sel = (self.O <  self.lot)
-            if color is None:
-                color='blue'
         else:
             sel = (self.O >= self.lot)
-            if color is None:
-                color='green' # High
+        color = role_color(ax3d, ('observations', ox), GREEN if color is None else color)
         
-        ax3d.scatter( self.C[sel], self.I[sel], self.Aobs[sel], color=color)
+        ax3d.scatter(self.C[sel], self.I[sel], self.Aobs[sel],
+                     depthshade=False, **observation_style(color))
         ax3d.set_xlabel(self.model.var_info['C']['name'] + " (" + self.model.var_info['C']['units'] + ")")
         ax3d.set_ylabel(self.model.var_info['I']['name'] + " (" + self.model.var_info['I']['units'] + ")")
         ax3d.set_zlabel(self.model.var_info['A']['name'] + " (" + self.model.var_info['A']['units'] + ")")
@@ -674,19 +769,16 @@ class PhotoBayes:
         """
         if ox == 'low':
             O = self.O_low
-            color1 = "blue"
-            color2 = "lightblue"
         else:
             O = self.O_high
-            color1 = 'green'
-            color2 = "lightgreen"
         
-        ax3d = self.PlotData3D(ox=ox, color=color1, ax3d=ax3d)
+        ax3d = self.PlotData3D(ox=ox, ax3d=ax3d)
+        color2 = role_color(ax3d, ('model', ox))
         X = outer( linspace( C_range[0], C_range[1], num=num), ones(num)) # C
         Y = outer( linspace( I_range[0], I_range[1], num=num), ones(num)).T # C
         A = zeros((num,num))
         for j in range(num):
             A[:,j], Phi2 = self.model.Eval( C=X[:,j], I=Y[:,j], O=O, T=T, x=x)
-        ax3d.plot_wireframe( X, Y, A, colors=color2, linewidths=1)
+        outline_line(ax3d.plot_wireframe(X, Y, A, colors=color2), solid=True, scale=0.75)
         return ax3d
 
