@@ -169,16 +169,16 @@ class FvCB3(GasExchange):
                    color=None, med_col=None, q_color=None, n=100, ax=None,
                    show_scale=True, mean_col=None, estimate_label="Estimate"):
         """Plot a Carbon curve in ax[0] and a Light curve in x[1] at the estimator est.
-           With sample, show viridis central 95% quantile bands, a violet
-           median and the yellow mean of the predictions (not the model at
-           mean parameters). The orange curve is the model at est; callers
-           providing a MAP can identify it with estimate_label="MAP".
-           All three curves use one-third-cycle offset dashes and a shared
-           legend below the panels, including labeled observations if present.
+           With sample, show viridis central 95% quantile bands and a thin,
+           solid violet median without an outline or legend entry. The orange
+           dashed curve is the model at est; callers providing a MAP can use
+           estimate_label="MAP". The shared legend below the panels includes
+           the estimate and labeled observations; no mean curve is drawn.
            Panel boxes contain only their fixed experimental conditions.
            show_scale: add a compact shared quantile scale beside the legend.
-           Explicit color (estimate), mean_col and med_col override defaults.
+           Explicit color (estimate) and med_col override defaults.
            q_color selects a single-color band; None uses viridis.
+           mean_col is retained for call compatibility; no mean curve is drawn.
         """
         
         if ax is None:
@@ -201,15 +201,15 @@ class FvCB3(GasExchange):
                         x=est)[0]
         condition = self.var_info['I']['name'] + "= %.1f " %CC_I + "(" + self.var_info['I']['units'] + ")"
         estimate_line = predictive_line(ax[0].plot(C, E, color=color,
-                 zorder=3, label=estimate_label)[0], phase=12)
+                 zorder=3, label=estimate_label)[0], phase=9)
         if sample is not None:
             for i in range(ssize):
                 solns[i,:] = self.Eval( C=C, I=CC_I*Ones, O=O*Ones, T=T, x=sample[i,:])[0]
             PlotSolnsMC(C, solns, ax=ax[0], color=q_color, med_col=med_col,
-                        label="Posterior median", show_mean=True, mean_col=mean_col)
+                        label="_nolegend_", show_mean=False)
         ax[0].set_xlabel(self.var_info['C']['name'] + " (" + self.var_info['C']['units'] + ")")
         ax[0].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
-        handles = [ax[0].lines[-1], ax[0].lines[-2], estimate_line] if sample is not None else [estimate_line]
+        handles = [estimate_line]
         ax[0].legend(handles=[], title=condition, loc='lower right')
         
         ### plot light curve
@@ -218,12 +218,12 @@ class FvCB3(GasExchange):
                         x=est)[0]
         condition = self.var_info['C']['name'] + "= %.1f " %LC_C + "(" + self.var_info['C']['units'] + ")"
         estimate_line = predictive_line(ax[1].plot(I, E, color=color,
-                 zorder=3, label=estimate_label)[0], phase=12)
+                 zorder=3, label=estimate_label)[0], phase=9)
         if sample is not None:
             for i in range(ssize):
                 solns[i,:] = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, x=sample[i,:])[0]
             PlotSolnsMC(I, solns, ax=ax[1], color=q_color, med_col=med_col,
-                        label="Posterior median", show_mean=True, mean_col=mean_col)
+                        label="_nolegend_", show_mean=False)
         ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['I']['units'] + ")")
         ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
         ax[1].legend(handles=[], title=condition, loc='lower right')

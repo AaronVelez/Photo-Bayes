@@ -197,7 +197,7 @@ fit.figures['trace'].savefig(output / 'example_trace.png', dpi=150)
 plt.show()
 ```
 
-The printed table reports posterior means, medians, and the bounds of central 95% credible intervals for each parameter. The two figure panels show observations, the fitted curve at the sampled maximum a posteriori (MAP) estimate, posterior mean and median model predictions, and viridis posterior uncertainty bands. The gradient runs from violet at the median to yellow at the outer central 95% interval (P2.5-P97.5), with opaque colors below the observations and summary lines. These bands do not include additional observation noise. Each panel holds the other input at the corresponding experimental median.
+The printed table reports posterior means, medians, and the bounds of central 95% credible intervals for each parameter. The two figure panels show observations, the fitted curve at the sampled maximum a posteriori (MAP) estimate, a thin solid violet posterior median and viridis posterior uncertainty bands. The orange MAP curve uses 3.5/4.5 pt dashes and a 0.45 pt line; the median is 0.4 pt with no outline. The legend identifies observations and MAP; the interval scale identifies the median. The gradient runs from violet at the median to yellow at the outer central 95% interval (P2.5-P97.5), with opaque colors below the observations and curves. These bands do not include additional observation noise. Each panel holds the other input at the corresponding experimental median.
 
 Outputs are saved in the ignored `runs/example/` directory:
 

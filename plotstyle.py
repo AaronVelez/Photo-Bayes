@@ -14,8 +14,9 @@ CMAP = 'viridis'
 # Explicit single-color band overrides; default interval shading uses CMAP.
 PREDICTIVE_BLUE = '#004CFF'
 BAND_EDGE_ALPHA = 0.16
-LINE_WIDTH = 0.9
-OUTLINE_WIDTH = 1.14
+LINE_WIDTH = 0.45
+OUTLINE_WIDTH = 0.855
+MEDIAN_LINE_WIDTH = 0.4
 
 
 def role_color(ax, role, override=None):
@@ -54,22 +55,27 @@ def style_yellow_line(artist):
 
 def observation_style(color=None):
     """Defaults for measured assimilation and fluorescence, including simulations."""
-    return dict(marker='o', s=10, color=GREEN if color is None else color,
-                edgecolors=OUTLINE, linewidths=0.2, alpha=1)
+    return dict(marker='o', s=9, color=GREEN if color is None else color,
+                edgecolors=OUTLINE, linewidths=0.15, alpha=1)
 
 
 def predictive_line(artist, median=False, phase=None):
-    """6 pt strokes in an 18 pt cycle: mean 0, median 6, estimate/MAP 12.
+    """Style prediction medians or 3.5/4.5 pt dashed summary strokes.
 
-    One-third duty cycles keep all three colors visible on coincident paths.
-    Predictions and marginal posterior markers use the shared line widths;
-    phases and dash lengths remain physical points.
+    Prediction medians are thin, solid and have no outline. Other summaries
+    use shared line widths and 0/4.5/9 pt offsets for coincident paths.
+    Dash lengths and offsets remain physical points.
     """
+    if median:
+        artist.set_linewidth(MEDIAN_LINE_WIDTH)
+        artist.set_linestyle('-')
+        artist.set_path_effects([])
+        return artist
     outline_line(artist)
     dash_scale = artist.get_linewidth() if rcParams['lines.scale_dashes'] else 1
     if phase is None:
-        phase = 6 if median else 0
-    artist.set_linestyle((phase / dash_scale, (6 / dash_scale, 12 / dash_scale)))
+        phase = 0
+    artist.set_linestyle((phase / dash_scale, (3.5 / dash_scale, 4.5 / dash_scale)))
     artist.set_dash_capstyle('butt')
     return artist
 

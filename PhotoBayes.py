@@ -621,8 +621,8 @@ class PhotoBayes:
             if show_summaries:
                 for value, key, label, phase in (
                         (posterior_mean[par], 'mean', 'Posterior mean', 0),
-                        (posterior_median[par], 'median', 'Posterior median', 6),
-                        (joint_map[par], 'map', 'MAP', 12)):
+                        (posterior_median[par], 'median', 'Posterior median', 4.5),
+                        (joint_map[par], 'map', 'MAP', 9)):
                     handles.append(predictive_line(ax[i].axvline(
                         value, color=colors[key], label=label, zorder=4), phase=phase))
             if self.par_true is not None:

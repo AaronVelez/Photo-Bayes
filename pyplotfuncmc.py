@@ -76,7 +76,7 @@ def PlotFuncEvolveMC( f, x, sample, q=[0.025,0.25], ax=None, fill=True, color=No
         fill: If True, shade central intervals up to the outermost q pair with
             viridis; explicit color selects a single-color opacity gradient.
             Otherwise draw each requested quantile.
-        med_col: median color (violet by default). Returned quantiles are unchanged.
+        med_col: thin solid median color (violet by default), without an outline.
     """
 
     if ax == None:
@@ -122,7 +122,7 @@ def PlotSolnsMC( x, solns, q=[0.025,0.25], ax=None, fill=True, color=None, med_c
        fill: If True, shade central intervals up to the outermost q pair with
            viridis; explicit color selects a single-color opacity gradient.
            Otherwise draw each requested quantile.
-       med_col: median color (violet by default). Returned quantiles are unchanged.
+       med_col: thin solid median color (violet by default), without an outline.
        show_mean: also draw the posterior mean of the predictions, in yellow
            unless mean_col is supplied. Use the same valid draws as the median.
     """
