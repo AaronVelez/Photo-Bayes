@@ -197,7 +197,11 @@ fit.figures['trace'].savefig(output / 'example_trace.png', dpi=150)
 plt.show()
 ```
 
-The printed table reports posterior means, medians, and the bounds of central 95% credible intervals for each parameter. The two figure panels show observations, the fitted curve at the sampled maximum a posteriori (MAP) estimate, a thin solid violet posterior median and viridis posterior uncertainty bands. The orange MAP curve uses 3.5/4.5 pt dashes and a 0.45 pt line; the median is 0.4 pt with no outline. The legend identifies observations and MAP; the interval scale identifies the median. The gradient runs from violet at the median to yellow at the outer central 95% interval (P2.5-P97.5), with opaque colors below the observations and curves. These bands do not include additional observation noise. Each panel holds the other input at the corresponding experimental median.
+The printed table reports posterior means, medians, and the bounds of central 95% credible intervals for each parameter. The two figure panels show observations, the fitted curve at the sampled maximum a posteriori (MAP) estimate, a thin solid violet posterior median and viridis posterior uncertainty bands. The orange MAP curve uses 3.5/4.5 pt dashes and a 0.75 pt line drawn in front of the median; the median is 0.4 pt with no outline. The legend identifies observations and MAP; the interval scale identifies the median. The gradient runs from violet at the median to yellow at the outer central 95% interval (P2.5-P97.5), with opaque colors below the observations and curves. These bands do not include additional observation noise. Each panel holds the other input at the corresponding experimental median.
+
+`fit.PlotAllPost(burn_in=burn_in, kde=True)` plots marginal posterior densities with only the joint MAP component marked by default, using a 0.75 pt line. Set `show_mean=True` and/or `show_median=True` to include those summaries, or `show_summaries=False` to omit all summary markers. The optional summaries and known-value references use 0.55 pt lines. All use the prediction MAP dash pattern: 3.5 pt dashes and 4.5 pt gaps. When `fit.par_true` is set, its reference remains visible independently of the summary options.
+
+Dashed strokes throughout PhotoBayes have a dark border of 0.1 pt on each side. Their total outline width follows the stroke width; both 0.75 pt MAP lines therefore use a 0.95 pt outline. The solid prediction median remains 0.4 pt without an outline.
 
 Outputs are saved in the ignored `runs/example/` directory:
 

@@ -7,7 +7,8 @@ from numpy import argmin, ones, linspace, zeros, exp
 from scipy.constants import R  # J mol^-1 K^-1
 from matplotlib.pylab import subplots, close, rcParams
 from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, role_color,
-                       outline_line, predictive_line, prediction_legend, prediction_scale)
+                       outline_line, predictive_line, prediction_legend, prediction_scale,
+                       PREDICTION_MAP_LINE_WIDTH)
 from pyplotfuncmc import PlotSolnsMC
 from PhotoBayes import PhotoBayesModel, PhotoBayes
 
@@ -171,7 +172,8 @@ class FvCB3(GasExchange):
         """Plot a Carbon curve in ax[0] and a Light curve in x[1] at the estimator est.
            With sample, show viridis central 95% quantile bands and a thin,
            solid violet median without an outline or legend entry. The orange
-           dashed curve is the model at est; callers providing a MAP can use
+           dashed curve is the model at est, drawn in front of the median;
+           callers providing a MAP can use
            estimate_label="MAP". The shared legend below the panels includes
            the estimate and labeled observations; no mean curve is drawn.
            Panel boxes contain only their fixed experimental conditions.
@@ -201,7 +203,8 @@ class FvCB3(GasExchange):
                         x=est)[0]
         condition = self.var_info['I']['name'] + "= %.1f " %CC_I + "(" + self.var_info['I']['units'] + ")"
         estimate_line = predictive_line(ax[0].plot(C, E, color=color,
-                 zorder=3, label=estimate_label)[0], phase=9)
+                 zorder=4, label=estimate_label)[0], phase=9,
+                 linewidth=PREDICTION_MAP_LINE_WIDTH)
         if sample is not None:
             for i in range(ssize):
                 solns[i,:] = self.Eval( C=C, I=CC_I*Ones, O=O*Ones, T=T, x=sample[i,:])[0]
@@ -218,7 +221,8 @@ class FvCB3(GasExchange):
                         x=est)[0]
         condition = self.var_info['C']['name'] + "= %.1f " %LC_C + "(" + self.var_info['C']['units'] + ")"
         estimate_line = predictive_line(ax[1].plot(I, E, color=color,
-                 zorder=3, label=estimate_label)[0], phase=9)
+                 zorder=4, label=estimate_label)[0], phase=9,
+                 linewidth=PREDICTION_MAP_LINE_WIDTH)
         if sample is not None:
             for i in range(ssize):
                 solns[i,:] = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, x=sample[i,:])[0]

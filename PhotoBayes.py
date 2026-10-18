@@ -33,7 +33,8 @@ from matplotlib.patches import PathPatch
 rcParams['font.size'] = 14.0
 from seaborn import kdeplot
 from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, OUTLINE, role_color, reference_line,
-                       outline_line, observation_style, style_yellow_line, predictive_line)
+                       outline_line, observation_style, style_yellow_line, predictive_line,
+                       MARGINAL_MAP_LINE_WIDTH)
 
 from pytwalk import pytwalk 
 
@@ -546,7 +547,7 @@ class PhotoBayes:
 
     def PlotAllPost( self, burn_in, kde=False, par_list=None, ax=None,
                      reference_color=None, show_summaries=True, show_legend=True,
-                     summary_colors=None, **kwargs):
+                     summary_colors=None, show_mean=False, show_median=False, **kwargs):
         """Plot all marginal posteriors
             burn_in: burn in to be used.
             kde: If True, plot the marginals using Kernel Density Estimation, using
@@ -559,12 +560,16 @@ class PhotoBayes:
                     If ax=None,  nrows= (n+1) // 2, ncols=2 figure is creted,
                     to hold all plots.
             
-            Show the mean (yellow), median (violet) and joint MAP component
-            (orange), with full-height, one-third-cycle offset dashed lines.
+            By default, show only the joint MAP component (orange). Enable
+            show_mean and/or show_median for the mean (yellow) and median
+            (violet). The MAP marker is 0.75 pt wide; other markers are 0.55 pt.
+            All markers are full-height dashed lines, with 3.5 pt dashes and
+            4.5 pt gaps, matching the dash pattern of prediction MAP curves.
+            Each dashed marker has a dark 0.1 pt border on each side.
             Mean and median use the plotted draws after burn-in, including
             histogram start/end/iat selections. The MAP is the minimum-energy
             stored joint draw, as in AnalyzePlantClassic, not the marginal mode.
-            show_summaries=False omits these three markers. summary_colors may
+            show_summaries=False omits all summary markers. summary_colors may
             override 'mean', 'median' and 'map' independently.
             show_legend: use a shared legend for a newly created figure, or
             panel legends when the caller supplies axes.
@@ -588,6 +593,7 @@ class PhotoBayes:
         colors = dict(mean=YELLOW, median=VIOLET, map=ORANGE)
         if summary_colors is not None:
             colors.update(summary_colors)
+        summaries = []
         if show_summaries:
             start, end, step = burn_in, None, 1
             if not kde:
@@ -599,9 +605,12 @@ class PhotoBayes:
             sample = self.ptw.Output[start:end:step, :-1]
             if sample.shape[0] == 0:
                 raise ValueError('Posterior summaries require at least one plotted draw.')
-            posterior_mean = sample.mean(axis=0)
-            posterior_median = median(sample, axis=0)
+            if show_mean:
+                summaries.append((sample.mean(axis=0), 'mean', 'Posterior mean', 0))
+            if show_median:
+                summaries.append((median(sample, axis=0), 'median', 'Posterior median', 4.5))
             joint_map = self.ptw.Output[argmin(self.ptw.Output[:, -1]), :-1]
+            summaries.append((joint_map, 'map', 'MAP', 9))
         legend_handles = []
         
         for i,par in enumerate(par_list):
@@ -618,13 +627,10 @@ class PhotoBayes:
             else:
                 self.ptw.PlotMarg( par=par, burn_in=burn_in, ax=ax[i], **style)
             handles = []
-            if show_summaries:
-                for value, key, label, phase in (
-                        (posterior_mean[par], 'mean', 'Posterior mean', 0),
-                        (posterior_median[par], 'median', 'Posterior median', 4.5),
-                        (joint_map[par], 'map', 'MAP', 9)):
-                    handles.append(predictive_line(ax[i].axvline(
-                        value, color=colors[key], label=label, zorder=4), phase=phase))
+            for values, key, label, phase in summaries:
+                handles.append(predictive_line(ax[i].axvline(
+                    values[par], color=colors[key], label=label, zorder=4), phase=phase,
+                    linewidth=MARGINAL_MAP_LINE_WIDTH if key == 'map' else None))
             if self.par_true is not None:
                 ref_color = OUTLINE if reference_color is None else reference_color
                 reference = reference_line(ax[i], self.par_true[par], ref_color)
