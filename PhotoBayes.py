@@ -16,6 +16,7 @@ Bayesian inference of photosynthetic data, with multiple models.
 
 
 import json
+from copy import deepcopy
 from importlib.metadata import version
 from pathlib import Path
 
@@ -77,9 +78,33 @@ class PhotoBayesModel:
         par: list of parameters to be estimated eg. [ 'Vmax', 'Ko', etc]
 
     """
-    def __init__( self, var_info, par):
+    model_id = None
+    is_canonical = False
+    default_parameters = ()
+    strict_parameters = True
+    uses_fluorescence = True  # Instrument families declare their observation policy.
+
+    def __init__(self, var_info=None, par=None, *, _variables=None,
+                 _parameters=(), _estimable=None, _factors=None):
+        """Finalize contributions from cooperative constructors, then validate par.
+
+        The base contract contains no biochemical assumptions. ``var_info`` may
+        override individual metadata fields; each instance owns its dictionaries.
+        """
+        super().__init__()
         ### Dictonary with information on all variables (C,O,I) and parameters,
-        self.var_info = var_info
+        self.var_info = deepcopy(_variables or {})
+        for name, fields in (var_info or {}).items():
+            self.var_info.setdefault(name, {}).update(deepcopy(fields))
+        self.info = deepcopy(_factors or {})
+        self.parameter_names = tuple(_parameters)
+        self.estimable_parameters = tuple(_estimable if _estimable is not None
+                                         else self.var_info)
+        for name in self.parameter_names:
+            setattr(self, name, self.var_info[name]['ref_val'])
+        for fields in self.var_info.values():
+            if 'supp' in fields:
+                fields['s_test'] = Indicator(fields['supp'])
         # var_info is a dictionary of this sort:
         #    { 'A' : { 'name': r"$A$",          'supp': [ 0.0, 1000], 'ref_val': 200, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Net CO2 assimilation rate"},
         #  'Phi2' : { 'name': r"$\Phi_{II}$",  'supp': [ 0.0,    1], 'ref_val': 0.5, 'units': "", 'info': "Effective quantum efficiency of PSII electron transport"}}
@@ -88,7 +113,14 @@ class PhotoBayesModel:
         ### par: List of actual parameters to be estimated
         ### Eval will expect x = numpy array, defining the values of each
         ### parameter, in precisely the order of par:
-        self.par = par
+        self.par = list(self.default_parameters if par is None else par)
+        if self.strict_parameters:
+            if len(set(self.par)) != len(self.par):
+                raise ValueError('par must not contain duplicate names.')
+            invalid = [name for name in self.par if name not in self.estimable_parameters]
+            if invalid:
+                raise ValueError(f'Parameters unavailable for inference: {invalid}. '
+                                 f'Allowed: {self.estimable_parameters}')
         ### See method TranslatePars below.
         self.q =len(self.par) # Number of parameters in the model to be estimated
         ### Define the parameters, for example self.Vmax = 100 etc.
@@ -107,11 +139,24 @@ class PhotoBayesModel:
            The orther of the parameters is as in the list self.par.
            
         """
+        if self.strict_parameters:
+            x = asarray(x, dtype=float)
+            if x.shape != (self.q,) or not isfinite(x).all():
+                raise ValueError(f'x must be a finite vector of length {self.q}, ordered as par.')
         for i,par in enumerate(self.par):
             self.__dict__[par] = x[i]
         ### This is a convinient and fast way to retrive the parameter values.
         ### It is as fast as doing this, for example:
         ### self.Vmax, self.Tp, self.Rd, self.Gs, self.Ko  = x
+
+    def ModelMetadata(self):
+        """Serializable model identity and the actual free/fixed configuration."""
+        return {'model_id': self.model_id, 'is_canonical': self.is_canonical,
+                'factors': deepcopy(self.info),
+                'inferred_parameters': list(self.par),
+                'fixed_parameters': {name: getattr(self, name)
+                                     for name in self.parameter_names if name not in self.par},
+                'likelihood_observables': ['A', 'Phi2'] if self.uses_fluorescence else ['A']}
 
     def Eval( self, C, I, O, T, x):
         """This function has the same signature always and returns A and Phi2.
@@ -144,8 +189,8 @@ class PhotoBayes:
                       T_ref (= 25, default).
                     - If 'Error' is missing, use one single error
                       Error_ref (= 1, default).
-                    - If Phi2 is missing, the likelihood only contains the 
-                      Assimilates 'A' part and 'Phi2_Error' is ignored.
+                    - GasExchange models fit only A, even if Phi2 exists.
+                      Other instrument families declare their observation policy.
                     - If 'Phi2_Error' is missing, use one single error
                       Phi2_Error_ref (=1 default).
                     
@@ -167,18 +212,20 @@ class PhotoBayes:
         self.O = Data['O'].to_numpy()
         self.I = Data['Qin'].to_numpy()
         if T_ref is None:
-            self.T = Data['T'].to_numpy
+            self.T = Data['T'].to_numpy()
         else:
             self.T = T_ref*ones(self.m) #Repeat the reference temperature value
         if 'Phi2' in Data.keys():
-            self.Phi2 = Data['Phi2'] ### Phi2 is not currently used in the likelihood!!!
+            self.Phi2 = Data['Phi2'].to_numpy()
             self.Phi2_available = True
             if 'Phi2_Error' in Data.keys():
-                self.Phi2_Error = Data['Phi2_Error']
+                self.Phi2_sig = Data['Phi2_Error'].to_numpy()
+                self.Phi2_Error = self.Phi2_sig
             else:
                 self.Phi2_sig = ones(self.m)*Phi2_Error_ref # No error, 1 as reference value                
         else:
             self.Phi2_available = False
+        self.Phi2_in_likelihood = self.Phi2_available and model.uses_fluorescence
         #self.PCi=Data['PCi'] # no PCi data
         if 'Error' in Data.keys():
             self.sig = Data['Error'] #Do not use the name sigma
@@ -240,7 +287,7 @@ class PhotoBayes:
         """
         Ax, Phi2x = self.model.Eval( C=self.C, I=self.I, O=self.O, T=self.T, x=x )
         ll = np_sum(-0.5*((self.Aobs - Ax)/self.sig)**2) #Normal noise
-        if self.Phi2_available:
+        if self.Phi2_in_likelihood:
             ll += np_sum(-0.5*((self.Phi2 - Phi2x)/self.Phi2_sig)**2) #Normal noise
         return ll
 
@@ -373,9 +420,14 @@ class PhotoBayes:
                 value = asarray(value)
                 if value.dtype.kind in 'biufc':
                     arrays['photo__' + name] = value
-        metadata = {'format_version': 1, 'parameters': list(self.model.par),
+        metadata = {'format_version': 2, 'parameters': list(self.model.par),
                     'model_class': type(self.model).__module__ + '.' + type(self.model).__name__,
                     'run': self.run_info, 'Phi2_available': self.Phi2_available,
+                    'Phi2_in_likelihood': self.Phi2_in_likelihood,
+                    'model': self.model.ModelMetadata(),
+                    'var_info': {name: {key: value for key, value in fields.items()
+                                        if not callable(value)}
+                                 for name, fields in self.model.var_info.items()},
                     'versions': {name: version(name) for name in
                                  ('numpy', 'scipy', 'pandas', 'matplotlib', 'seaborn', 'pytwalk')},
                     'priors': [{'distribution': prior.dist.name,
@@ -400,23 +452,39 @@ class PhotoBayes:
                 figure.savefig(str(prefix) + '_' + name + '.' + extension,
                                bbox_inches='tight')
     
-    def LoadMCMC( self, fnam):
+    def LoadMCMC(self, fnam, *, allow_unverified=False):
         """Restore numerical results, preferring the lossless companion archive.
 
         Construct the same model (including its parameter order) before loading.
         Archives restore effective observations and numerical model attributes;
-        priors are recorded for inspection, not reconstructed. Legacy text-only
-        chains remain supported, but contain no acceptance or auxiliary results.
+        version-2 uniform/normal priors and variable metadata are restored too.
+        Archives must match the model class and parameter order.
+        Registered models reject unidentified text chains unless the caller
+        explicitly opts in with allow_unverified=True; provenance is then unknown.
         """
         archive = Path(str(fnam) + '.npz')
         if archive.exists():
             with load(archive, allow_pickle=False) as saved:
                 metadata = json.loads(saved['metadata'].item())
                 model_class = type(self.model).__module__ + '.' + type(self.model).__name__
-                if (metadata['format_version'] != 1 or
+                if (metadata['format_version'] not in (1, 2) or
                         metadata['parameters'] != list(self.model.par) or
                         metadata['model_class'] != model_class):
                     raise ValueError("The saved model and parameter order must match this PhotoBayes instance.")
+                if self.model.model_id is not None:
+                    identity = metadata.get('model', {})
+                    saved_model_id = identity.get('model_id', identity.get('canonical_id'))
+                    if (saved_model_id != self.model.model_id or
+                            identity.get('is_canonical', self.model.is_canonical) != self.model.is_canonical or
+                            identity.get('factors') != self.model.info):
+                        raise ValueError('The saved model identifier, canonical status and seven factors must match.')
+                restored_priors = None
+                if metadata['format_version'] == 2:
+                    distributions = {'uniform': uniform, 'norm': norm}
+                    if any(p['distribution'] not in distributions for p in metadata['priors']):
+                        raise ValueError('Cannot restore this archive: unsupported prior distribution.')
+                    restored_priors = [distributions[p['distribution']](*p['args'], **p['kwds'])
+                                       for p in metadata['priors']]
                 # Do not retain auxiliary results from a previous run/load.
                 for name in ('Outputp', 'Output_u', 'Acc', 'iat', 'kercall', 'Dim',
                              'x', 'xp', 'u', 'up', 'll_e', 'prior_e'):
@@ -434,15 +502,30 @@ class PhotoBayes:
                 self.run_info = metadata['run']
                 self.saved_metadata = metadata
                 self.Phi2_available = metadata['Phi2_available']
+                self.Phi2_in_likelihood = self.Phi2_available and self.model.uses_fluorescence
+                if metadata['format_version'] == 2:
+                    self.model.var_info = deepcopy(metadata['var_info'])
+                    for fields in self.model.var_info.values():
+                        if 'supp' in fields:
+                            fields['s_test'] = Indicator(fields['supp'])
+                    self.par_names = [self.model.var_info[k]['name'] for k in self.model.par]
+                    self.par_supp = [Indicator(self.model.var_info[k]['supp']) for k in self.model.par]
+                    self.par_prior = restored_priors
+                    kinetics = metadata['model'].get('kinetics')
+                    if kinetics is not None:
+                        self.model.kinetics_source = kinetics['source']
                 self.m = len(self.Aobs)
         else:
+            if self.model.model_id is not None and not allow_unverified:
+                raise ValueError('Text-only chains have no model identity. Use allow_unverified=True '
+                                 'only when the model and parameter order are known.')
             self.ptw.LoadtwalkOutput(str(fnam), ndmin=2)
             for name in ('Outputp', 'Output_u', 'Acc', 'iat', 'kercall', 'Dim',
                          'x', 'xp', 'u', 'up', 'll_e', 'prior_e'):
                 self.ptw.__dict__.pop(name, None)
             self.__dict__.pop('map_estimate', None)
             self.__dict__.pop('saved_metadata', None)
-            self.run_info = {'diagnostics': 'not_run', 'source': 'legacy_text'}
+            self.run_info = {'diagnostics': 'not_run', 'source': 'unverified_text'}
         self.figures = {}
     
     def PlotTs(self, par=-1, burn_in=0, iat=1, end=-1, ax=None, ylabel=None, **kwargs):
@@ -778,7 +861,7 @@ class PhotoBayes:
         Y = outer( linspace( I_range[0], I_range[1], num=num), ones(num)).T # C
         A = zeros((num,num))
         for j in range(num):
-            A[:,j], Phi2 = self.model.Eval( C=X[:,j], I=Y[:,j], O=O, T=T, x=x)
+            A[:,j], Phi2 = self.model.Eval( C=X[:,j], I=Y[:,j], O=O*ones(num), T=T, x=x)
         outline_line(ax3d.plot_wireframe(X, Y, A, colors=color2), solid=True, scale=0.75)
         return ax3d
 
