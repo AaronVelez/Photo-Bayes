@@ -178,6 +178,23 @@ print(summary.round(3))
 map_estimate = samples[np.argmin(posterior[:, -1])]
 is_carbon = data['curve_type'].eq('A-Ci').to_numpy()
 is_light = data['curve_type'].eq('A-I').to_numpy()
+# Use the effective observations and the same oxygen filter as the panels.
+high_oxygen = fit.O >= fit.lot
+light_selection = is_light & high_oxygen
+carbon_selection = is_carbon & high_oxygen
+# Sort whole pairs and collapse only exactly identical duplicates.
+light_pairs = np.unique(np.column_stack((fit.I[light_selection], fit.C[light_selection])), axis=0)
+carbon_pairs = np.unique(np.column_stack((fit.C[carbon_selection], fit.I[carbon_selection])), axis=0)
+for pairs in (light_pairs, carbon_pairs):
+    if len(pairs) < 2 or np.any(np.diff(pairs[:, 0]) <= 0):
+        raise ValueError('Each curve needs distinct independent values without conflicting conditions.')
+
+def Ci_de_I(I):
+    return np.interp(I, light_pairs[:, 0], light_pairs[:, 1], left=np.nan, right=np.nan)
+
+def I_de_Ci(Ci):
+    return np.interp(Ci, carbon_pairs[:, 0], carbon_pairs[:, 1], left=np.nan, right=np.nan)
+
 fig, axes = plt.subplots(1, 2, figsize=(12, 5))
 fit.Plot_A_proj(
     x=map_estimate, ox='high', sel_A_C=is_carbon, sel_A_I=is_light,
@@ -186,10 +203,9 @@ fit.Plot_A_proj(
 model.PlotResult(
     est=map_estimate, sample=samples[::max(1, len(samples) // 500)],
     T=25.0, O=float(data['O'].iloc[0]),
-    LC_C=float(data.loc[is_light, 'C'].median()),
-    CC_I=float(data.loc[is_carbon, 'Qin'].median()),
-    Cmax=float(data.loc[is_carbon, 'C'].max()),
-    Imax=float(data.loc[is_light, 'Qin'].max()),
+    LC_C=Ci_de_I, CC_I=I_de_Ci,
+    Cmin=float(carbon_pairs[0, 0]), Cmax=float(carbon_pairs[-1, 0]),
+    Imin=float(light_pairs[0, 0]), Imax=float(light_pairs[-1, 0]),
     ax=axes, estimate_label='MAP',
 )
 fig.savefig(output / 'example_fit.png', dpi=150)
@@ -197,7 +213,31 @@ fit.figures['trace'].savefig(output / 'example_trace.png', dpi=150)
 plt.show()
 ```
 
-The printed table reports posterior means, medians, and the bounds of central 95% credible intervals for each parameter. The two figure panels show observations, the fitted curve at the sampled maximum a posteriori (MAP) estimate, posterior mean and median model predictions, and blue posterior uncertainty bands. The outer band contains the central 80% of the model predictions; these bands do not include additional observation noise. Each panel holds the other input at the corresponding experimental median.
+The printed table reports posterior means, medians, and the bounds of central 95% credible intervals for each parameter. The two figure panels show observations, the fitted curve at the sampled maximum a posteriori (MAP) estimate, a thin solid violet posterior median and viridis posterior uncertainty bands. The orange MAP curve uses 3.5/4.5 pt dashes and a 0.75 pt line drawn in front of the median; the median is 0.4 pt with no outline. The legend identifies observations and MAP; the interval scale identifies the median. The gradient runs from violet at the median to yellow at the outer central 95% interval (P2.5-P97.5), with opaque colors below the observations and curves. These bands do not include additional observation noise.
+
+The example linearly interpolates measured Ci as a function of I for the light curve, and measured I as a function of Ci for the carbon curve. Predictions stay within each selected observed range, including a positive light minimum when present. Only the conditions are interpolated: `Eval` computes assimilation separately for the MAP and every posterior draw before `PlotSolnsMC` obtains the quantiles. Bands require more than 100 posterior draws. Panel labels show a numeric condition when constant and `variable` otherwise.
+
+`PlotResult` always uses exactly `n` points per panel (`n=100` by default): `np.linspace(Cmin, Cmax, n)` and `np.linspace(Imin, Imax, n)`. `Imin=0` is keyword-only. `CC_I` supplies light along the carbon grid; `LC_C` supplies Ci along the light grid. Each accepts a scalar, a function called once with the complete corresponding grid (returning a scalar or a vector of length `n`), or a one-dimensional array of length `n` already aligned with that grid. Conditions must be real numeric, finite and nonnegative. For example:
+
+```python
+# Constant conditions; direct-call defaults remain LC_C=285 and CC_I=1090.
+model.PlotResult(est=map_estimate, LC_C=300., CC_I=1100.)
+
+# Arrays are conditions at the internal grid points, in their existing order.
+n = 100
+carbon_grid = np.linspace(50., 1000., n)
+light_grid = np.linspace(100., 1500., n)
+model.PlotResult(
+    est=map_estimate, n=n, Cmin=50., Cmax=1000., Imin=100., Imax=1500.,
+    CC_I=800. + 0.2 * carbon_grid, LC_C=280. + 0.03 * light_grid,
+)
+```
+
+`AnalyzePlantClassic` builds these linear condition functions automatically from `phb.C` and `phb.I`, after applying `sel_A_C` / `sel_A_I` and `phb.O >= phb.lot`. When `runMCMC=False`, it uses the observations restored by `LoadMCMC`. It sorts copies of paired observations, collapses identical pairs, rejects repeated independent values with different conditions, and requires at least two distinct independent values per curve. Invalid selected data and insufficient selections raise curve-specific errors. Its interpolators reject queries outside the observed range. This workflow applies to classic curves; trajectories with direction changes are outside its scope.
+
+`fit.PlotAllPost(burn_in=burn_in, kde=True)` plots marginal posterior densities with only the joint MAP component marked by default, using a 0.75 pt line. Set `show_mean=True` and/or `show_median=True` to include those summaries, or `show_summaries=False` to omit all summary markers. The optional summaries and known-value references use 0.55 pt lines. All use the prediction MAP dash pattern: 3.5 pt dashes and 4.5 pt gaps. When `fit.par_true` is set, its reference remains visible independently of the summary options.
+
+Dashed strokes throughout PhotoBayes have a dark border of 0.1 pt on each side. Their total outline width follows the stroke width; both 0.75 pt MAP lines therefore use a 0.95 pt outline. The solid prediction median remains 0.4 pt without an outline.
 
 Outputs are saved in the ignored `runs/example/` directory:
 

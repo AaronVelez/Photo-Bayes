@@ -6,8 +6,9 @@ import numpy as np
 from numpy import argmin, ones, linspace, zeros, exp
 from scipy.constants import R  # J mol^-1 K^-1
 from matplotlib.pylab import subplots, close, rcParams
-from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, PREDICTIVE_BLUE, role_color,
-                       outline_line, predictive_line, prediction_legend, prediction_scale)
+from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, role_color,
+                       outline_line, predictive_line, prediction_legend, prediction_scale,
+                       PREDICTION_MAP_LINE_WIDTH)
 from pyplotfuncmc import PlotSolnsMC
 from PhotoBayes import PhotoBayesModel, PhotoBayes
 
@@ -36,6 +37,65 @@ def _nonnegative(value, name, *, positive=False):
         qualifier = 'positive' if positive else 'nonnegative'
         raise ValueError(f'{name} must be finite and {qualifier}.')
     return value
+
+
+def _condition_array(value, name):
+    """Convert real numeric conditions, rejecting nonfinite or negative values."""
+    try:
+        values = np.asarray(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f'{name} must contain real numeric values.') from exc
+    if values.dtype.kind not in 'iuf':
+        raise ValueError(f'{name} must contain real numeric values.')
+    values = values.astype(float, copy=True)
+    if not np.isfinite(values).all() or np.any(values < 0):
+        raise ValueError(f'{name} must contain finite, nonnegative values.')
+    return values
+
+
+def _resolve_prediction_condition(condition, grid, name):
+    """Resolve a scalar, a grid callable (once), or an aligned 1D array."""
+    value = condition(grid) if callable(condition) else condition
+    values = _condition_array(value, name)
+    if values.ndim == 0:
+        return np.full(grid.size, values.item())
+    if values.ndim != 1 or values.shape != grid.shape:
+        raise ValueError(f'{name} must be scalar or a one-dimensional vector '
+                         f'of length {grid.size}, aligned with its panel grid.')
+    return values
+
+
+def _linear_condition(independent, condition, curve):
+    """Return a NumPy linear interpolator and its observed lower/upper bounds.
+
+    Copy and sort paired 1D observations. Collapse exact duplicate pairs, but
+    reject conflicting conditions at the same independent value. At least two
+    distinct independent values are required; queries cannot extrapolate.
+    """
+    x = _condition_array(independent, f'{curve}: independent values')
+    y = _condition_array(condition, f'{curve}: conditions')
+    if x.ndim != 1 or y.ndim != 1 or x.shape != y.shape:
+        raise ValueError(f'{curve}: observations must be paired one-dimensional '
+                         'vectors of equal length.')
+    order = np.argsort(x, kind='stable')
+    x, y = x[order], y[order]
+    repeated = x[1:] == x[:-1]
+    if np.any(repeated & (y[1:] != y[:-1])):
+        raise ValueError(f'{curve}: repeated independent values have different conditions.')
+    keep = np.r_[True, ~repeated] if x.size else np.empty(0, dtype=bool)
+    x, y = x[keep], y[keep]
+    if x.size < 2:
+        raise ValueError(f'{curve}: select at least two distinct independent values.')
+
+    def interpolate(grid):
+        grid = _condition_array(grid, f'{curve}: interpolation query')
+        if grid.ndim > 1:
+            raise ValueError(f'{curve}: interpolation query must be scalar or one-dimensional.')
+        if np.any(grid < x[0]) or np.any(grid > x[-1]):
+            raise ValueError(f'{curve}: interpolation cannot extrapolate beyond observed bounds.')
+        return np.interp(grid, x, y)
+
+    return interpolate, float(x[0]), float(x[-1])
 
 
 class GasExchange(PhotoBayesModel):
@@ -167,26 +227,40 @@ class FvCB3(GasExchange):
     def PlotResult( self, est, sample=None,
                    T=25, Imax=2100, Cmin=0, Cmax=1300, LC_C=285, CC_I=1090, O=210, 
                    color=None, med_col=None, q_color=None, n=100, ax=None,
-                   show_scale=True, mean_col=None, estimate_label="Estimate"):
-        """Plot a Carbon curve in ax[0] and a Light curve in x[1] at the estimator est.
-           With sample, show unchanged blue central quantile bands, a violet
-           median and the yellow mean of the predictions (not the model at
-           mean parameters). The orange curve is the model at est; callers
-           providing a MAP can identify it with estimate_label="MAP".
-           All three curves use one-third-cycle offset dashes and a shared
-           legend below the panels, including labeled observations if present.
-           Panel boxes contain only their fixed experimental conditions.
+                   show_scale=True, mean_col=None, estimate_label="Estimate", *, Imin=0):
+        """Plot a carbon curve in ax[0] and a light curve in ax[1] at est.
+           Each panel has exactly n points (default 100): linspace(Cmin, Cmax, n)
+           and linspace(Imin, Imax, n). Imin is keyword-only.
+           CC_I supplies I along the carbon grid; LC_C supplies Ci along the
+           light grid. Each accepts a scalar, a callable of that full grid,
+           or a 1D array of length n aligned with that grid. Callables run once
+           and may return a scalar or a matching 1D vector. Resolved conditions
+           must be real numeric, finite and nonnegative. Both are prepared
+           before Eval and reused for est and every posterior sample.
+           With sample, show viridis central 95% quantile bands and a thin,
+           solid violet median without an outline or legend entry. The orange
+           dashed curve is the model at est, drawn in front of the median;
+           callers providing a MAP can use
+           estimate_label="MAP". The shared legend below the panels includes
+           the estimate and labeled observations; no mean curve is drawn.
+           Panel boxes show the condition value when constant, or 'variable'.
+           Assimilation is evaluated for each draw before computing quantiles;
+           only the Ci/I conditions are interpolated by callable inputs.
            show_scale: add a compact shared quantile scale beside the legend.
-           Explicit color (estimate), mean_col, med_col and q_color override
-           the defaults.
+           Explicit color (estimate) and med_col override defaults.
+           q_color selects a single-color band; None uses viridis.
+           mean_col is retained for call compatibility; no mean curve is drawn.
         """
+        C = linspace(Cmin, Cmax, num=n)
+        I = linspace(Imin, Imax, num=n)
+        carbon_I = _resolve_prediction_condition(CC_I, C, 'CC_I')
+        light_C = _resolve_prediction_condition(LC_C, I, 'LC_C')
         
         if ax is None:
             fig, ax = subplots( ncols=2, nrows=1, figsize=(12,5))
 
         color = ORANGE if color is None else color
         med_col = VIOLET if med_col is None else med_col
-        q_color = PREDICTIVE_BLUE if q_color is None else q_color
         
         self.TranslatePars(est)
         
@@ -197,34 +271,36 @@ class FvCB3(GasExchange):
         Ones = ones(n)
       
         ### plot carbon curve
-        C = linspace( Cmin, Cmax, num=n)
-        E = self.Eval( C=C, I=CC_I*Ones, O=O*Ones, T=T, 
+        E = self.Eval( C=C, I=carbon_I, O=O*Ones, T=T,
                         x=est)[0]
-        condition = self.var_info['I']['name'] + "= %.1f " %CC_I + "(" + self.var_info['I']['units'] + ")"
+        value = f'{carbon_I[0]:.1f}' if np.all(carbon_I == carbon_I[0]) else 'variable'
+        condition = self.var_info['I']['name'] + '= ' + value + ' (' + self.var_info['I']['units'] + ')'
         estimate_line = predictive_line(ax[0].plot(C, E, color=color,
-                 zorder=3, label=estimate_label)[0], phase=12)
+                 zorder=4, label=estimate_label)[0], phase=9,
+                 linewidth=PREDICTION_MAP_LINE_WIDTH)
         if sample is not None:
             for i in range(ssize):
-                solns[i,:] = self.Eval( C=C, I=CC_I*Ones, O=O*Ones, T=T, x=sample[i,:])[0]
+                solns[i,:] = self.Eval( C=C, I=carbon_I, O=O*Ones, T=T, x=sample[i,:])[0]
             PlotSolnsMC(C, solns, ax=ax[0], color=q_color, med_col=med_col,
-                        label="Posterior median", show_mean=True, mean_col=mean_col)
+                        label="_nolegend_", show_mean=False)
         ax[0].set_xlabel(self.var_info['C']['name'] + " (" + self.var_info['C']['units'] + ")")
         ax[0].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
-        handles = [ax[0].lines[-1], ax[0].lines[-2], estimate_line] if sample is not None else [estimate_line]
+        handles = [estimate_line]
         ax[0].legend(handles=[], title=condition, loc='lower right')
         
         ### plot light curve
-        I = linspace(0, Imax, num=n)
-        E = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, 
+        E = self.Eval( C=light_C, I=I, O=O*Ones, T=T,
                         x=est)[0]
-        condition = self.var_info['C']['name'] + "= %.1f " %LC_C + "(" + self.var_info['C']['units'] + ")"
+        value = f'{light_C[0]:.1f}' if np.all(light_C == light_C[0]) else 'variable'
+        condition = self.var_info['C']['name'] + '= ' + value + ' (' + self.var_info['C']['units'] + ')'
         estimate_line = predictive_line(ax[1].plot(I, E, color=color,
-                 zorder=3, label=estimate_label)[0], phase=12)
+                 zorder=4, label=estimate_label)[0], phase=9,
+                 linewidth=PREDICTION_MAP_LINE_WIDTH)
         if sample is not None:
             for i in range(ssize):
-                solns[i,:] = self.Eval( C=LC_C*Ones, I=I, O=O*Ones, T=T, x=sample[i,:])[0]
+                solns[i,:] = self.Eval( C=light_C, I=I, O=O*Ones, T=T, x=sample[i,:])[0]
             PlotSolnsMC(I, solns, ax=ax[1], color=q_color, med_col=med_col,
-                        label="Posterior median", show_mean=True, mean_col=mean_col)
+                        label="_nolegend_", show_mean=False)
         ax[1].set_xlabel(self.var_info['I']['name'] + " (" + self.var_info['I']['units'] + ")")
         ax[1].set_ylabel(self.var_info['A']['name'] + " (" + self.var_info['A']['units'] + ")")
         ax[1].legend(handles=[], title=condition, loc='lower right')
@@ -396,10 +472,20 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
                 RefO=None, T_ref=25,
                 runMCMC=True, Ite=400_000, burn_in=50_000,
                 output_dir='.'):
-    """ 
+    """
         Analyze plant data with model assuming classic experiments:
             sel_A_C: boolean numpy array with the carbon curve data selection. 
             sel_A_I: boolean numpy array with the light curve data selection. 
+                True selects all observations in the corresponding panel.
+            Predictions linearly interpolate I(Ci) for A-Ci and Ci(I) for A-I,
+                using effective phb.C/phb.I observations after the selections
+                and the high-oxygen filter (phb.O >= phb.lot). When loading a
+                chain, use the restored observations. Each curve requires two
+                distinct independent values and finite nonnegative pairs;
+                identical duplicates are collapsed, conflicting duplicates
+                raise ValueError. Prediction grids contain 100 points within
+                each observed range, without extrapolation. Assimilation is
+                evaluated with Eval for every draw before taking quantiles.
             output_dir: directory for the complete chain, numerical archive,
                 and PNG/PDF analysis figures. Existing names are overwritten.
 
@@ -432,6 +518,24 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
 
     if not 0 <= burn_in < phb.ptw.Output.shape[0]:
         raise ValueError("burn_in must leave stored draws for analysis.")
+
+    # Match exactly the effective observations drawn by Plot_A_proj, including
+    # archive-restored conditions and the existing high-oxygen threshold.
+    conditions = []
+    for curve, selection, independent, condition in (
+            ('A-I', sel_A_I, phb.I, phb.C),
+            ('A-Ci', sel_A_C, phb.C, phb.I)):
+        try:
+            selection = np.asarray(selection)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f'{curve}: selection must be a boolean scalar or vector.') from exc
+        if (selection.dtype.kind != 'b' or selection.ndim > 1 or
+                (selection.ndim == 1 and selection.shape != phb.O.shape)):
+            raise ValueError(f'{curve}: selection must be boolean, either scalar '
+                             'or a one-dimensional vector matching the observations.')
+        selected = (phb.O >= phb.lot) & selection
+        conditions.append(_linear_condition(independent[selected], condition[selected], curve))
+    (Ci_de_I, Imin_observado, Imax_observado), (I_de_Ci, Cmin_observado, Cmax_observado) = conditions
         
     ### Do some plots
     ### Plot all marginal posteriors of all parameters:
@@ -469,12 +573,10 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
     ### This is to prodice a sample to calculate the quantiles in PLotResults
     ### Otherwise it takes too long
     thin = max(1, (phb.ptw.Output.shape[0] - burn_in) // 1000)
-    ### Fixed C in light curve:
-    LC_C = 250 #mean(Data['Ci'][sel_A_I])
-    ### Fixed I in C curve
-    CC_I = 1100 #mean(Data['Qin'][sel_A_C])
     model.PlotResult(est=est, sample=phb.ptw.Output[burn_in::thin,:-1], 
-                     LC_C=LC_C, CC_I=CC_I, O=RefO,
+                     LC_C=Ci_de_I, CC_I=I_de_Ci, O=RefO,
+                     Cmin=Cmin_observado, Cmax=Cmax_observado,
+                     Imin=Imin_observado, Imax=Imax_observado,
                      ax=ax, estimate_label="MAP")
     
     phb.figures.update(posterior=ax_posts[0].get_figure(),
