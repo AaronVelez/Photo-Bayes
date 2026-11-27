@@ -1,1 +1,8 @@
 __pycache__/
+/tmp/
+/runs/
+
+# VS Code
+.vscode/
+*.code-workspace
+.history/
