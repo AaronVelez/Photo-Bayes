@@ -266,7 +266,7 @@ class PhotoBayes:
 
     def SimPrior(self):
         """Simulated from the prior.
-           Overload this method if a more complex, non-independant, prior, if needed.
+           Overload this method for a more complex, non-independant, prior, if needed.
         """
         return array([prior.rvs() for prior in self.par_prior])
     
@@ -305,7 +305,7 @@ class PhotoBayes:
 
     def SimData( self, x=None):
         """Simulate data using current C, I, O and T values, with std error sig.
-           if x is None, use the reference values for the used parameters.
+           if x is None, use the reference values for the parameters in the model.
            Returns A, Phi2, x
         """
         if x is None:
@@ -383,6 +383,7 @@ class PhotoBayes:
             print("Global acceptance rate: %7.5f" % self.ptw.Acc[5])
         else:
             print("Acceptance rates are unavailable for this chain-only load.")
+        ### This is no longer necessary in the new version of pytwalk
         raw_iat = asarray(self.ptw.IAT(par=par, burn_in=burn_in,
                                      start=burn_in, end=end, maxlag=maxlag))
         if raw_iat.size != 1 or not isfinite(raw_iat).all() or raw_iat.item() <= 0:
@@ -595,16 +596,19 @@ class PhotoBayes:
             colors.update(summary_colors)
         summaries = []
         if show_summaries:
+            """*** This is a holucination of codex:
             start, end, step = burn_in, None, 1
             if not kde:
-                start = kwargs.get('start', -1)
+                start = kwargs.get('start', -1) THIS IS NOT A GOOD IDEA, TO INVENT KWARGS!
                 start = start if start > 0 else burn_in
                 end = kwargs.get('end', -1)
                 end = self.ptw.T if end == -1 else end
                 step = kwargs.get('iat', 1)
-            sample = self.ptw.Output[start:end:step, :-1]
+            **** we are not using start and end nor the iat in this function.
+            """
+            sample = self.ptw.Output[burn_in:, :-1]
             if sample.shape[0] == 0:
-                raise ValueError('Posterior summaries require at least one plotted draw.')
+                raise ValueError('Posterior summaries require at least one draw.')
             if show_mean:
                 summaries.append((sample.mean(axis=0), 'mean', 'Posterior mean', 0))
             if show_median:
