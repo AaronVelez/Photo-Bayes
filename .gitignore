@@ -6,3 +6,7 @@ __pycache__/
 .vscode/
 *.code-workspace
 .history/
+
+# Model description Files
+models.tex
+models.docx
