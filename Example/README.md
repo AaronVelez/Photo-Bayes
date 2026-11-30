@@ -1,10 +1,10 @@
 # Fit one wheat plant with PhotoBayes
 
-Fit the CO₂-response (A–Ci) and light-response (A–I) measurements from wheat plant **P35L4C** in one model. You’ll save your chain, check how it mixed, and use it to make the three figures below. The previews use the paper’s P35L4C chain. Compare your own marginals with panels A–F and your fitted curves with panel G of Supplementary Figure S28.
+Fit the CO2 response (A-Ci) and light response (A-I) measurements from wheat plant **P35L4C** into one model. Save your chain, check its performance, and then use it to generate the three figures below. The previews use the paper's P35L4C plant. Compare your own marginals to panels A-F and your fitted curves to panel G of Supplementary Figure S28.
 
 ## 1. Download and install
 
-In a terminal with Git and Conda available, run the following commands. Conda creates the `photo_bayes` environment from the repository’s `environment.yml`.
+In a terminal with both git and conda installed, just run the following commands. Conda will create the `photo_bayes` environment from the repository's `environment.yml`.
 
 ```shell
 git clone https://github.com/AaronVelez/Photo-Bayes.git
@@ -14,9 +14,9 @@ conda activate photo_bayes
 python -c "import PhotoBayes, PHB_FvCB, ReadData, plotstyle, pyplotfuncmc"
 ```
 
-A successful import returns to the prompt. Run the Python blocks in order in one session, either in a script launched from the repository root or in a notebook using that directory and environment.
+A successful import returns to the prompt. Run the Python blocks in order in one session (either in a script launched from the repo root or in a notebook using that directory and environment).
 
-## 2. Load P35L4C
+## 2. Load plant P35L4C
 
 ```python
 from ReadData import ReadEly
@@ -28,11 +28,11 @@ print(counts)
 assert len(data) == 77 and counts.to_dict() == {"A-Ci": 67, "A-I": 10}
 ```
 
-Expect **77 observations, comprising 67 A–Ci and 10 A–I**. `ReadEly` reads `Data/P35L4C.csv` in file order and renames `Ci`, `Oi`, and `Tleaf` to the model inputs `C`, `O`, and `T`. Column definitions and units are in `Data/README.md`.
+Expect **77 observations (67 A-Ci and 10 A-I)**. `ReadEly` reads `Data/P35L4C.csv` in file order and renames `Ci`, `Oi` and `Tleaf` to the model inputs `C`, `O`, and `T`. Column definitions and units are as per `Data/README.md`.
 
-## 3. Configure the S28 model
+## 3. Configure the model
 
-Set the six independent uniform priors before constructing the fit. Several `GEX_018` defaults differ from the manuscript limits. The reference values in the same block determine the t-walk’s two starting states, at 0.85 and 1.15 times the reference vector.
+Set the six independent uniform priors before fitting, as some of the `GEX_018` defaults differ from the manuscript limits. The reference values within the same block define the two starting states for the t-walk at 0.85 and 1.15 times the reference vector respectively.
 
 ```python
 import numpy as np
@@ -53,7 +53,7 @@ reference = np.array([settings[name]["ref_val"] for name in model.par])
 x0, xp0 = 0.85 * reference, 1.15 * reference
 ```
 
-With `T_ref=None`, the model evaluates each observation at its measured leaf temperature. PhotoBayes uses each row’s supplied `Error` as the standard deviation of its Gaussian assimilation error.
+With `T_ref=None` the model evaluates each observation at its measured leaf temperature. PhotoBayes uses the supplied `Error` for each row as the standard deviation of the Gaussian assimilation error.
 
 ## 4. Run and save the chain
 
@@ -67,7 +67,7 @@ chain_file = run_dir / "chain.txt"
 burn_in = 200_000
 ```
 
-**Run MCMC.** This is the long calculation. The S28 run uses seed `20261261` and stores one draw per iteration. `RunMCMC` creates the output directory and saves the full text chain and its lossless companion, `chain.txt.npz`.
+**Run MCMC.** That is the long calculation. The Figure S28 run uses seed `20261261` and produces one draw per iteration. `RunMCMC` creates the output directory and saves the full text chain along with its lossless companion `chain.txt.npz`.
 
 ```python
 np.random.seed(20261261)
@@ -77,7 +77,7 @@ fit.RunMCMC(
 )
 ```
 
-**Reopen your fit.** In a fresh session, repeat the data, model, and filename blocks, then continue here. Pass the text filename to `LoadMCMC` so it finds the companion archive. Discard the first **200,000 stored draws** for analysis. Of the 1,200,000 draws, 1,000,000 remain.
+**Reopen your fit.** In a new session, repeat the data/model/filename blocks and then continue from here. Pass the text filename to `LoadMCMC` so that it can find the accompanying archive. Discard the first **200,000 stored draws**. From the 1.2 million draws you have, 1 million are left.
 
 ```python
 fit.LoadMCMC(chain_file)
@@ -86,11 +86,11 @@ retained = chain[burn_in:]
 print(f"{len(retained):,} retained draws")
 ```
 
-Each row holds one joint draw of the six parameters followed by its energy (negative log posterior).
+Each row is one joint draw of the six parameters followed by its energy (negative log posterior).
 
 ## 5. Inspect the log-posterior trace
 
-`PlotTs(par=-1)` already plots the log posterior with the correct sign. Look along the full trace for persistent upward or downward drift after burn-in. A shorter window makes it easier to spot long flat stretches where the sampler barely moves.
+`PlotTs(par=-1)` will already plot the log posterior with the correct sign. Look along the full trace for any persistent up or down drift after burn-in. A shorter window makes it much easier to see long stretches that are flat (i.e. where the sampler hardly moves at all).
 
 ```python
 import matplotlib.pyplot as plt
@@ -111,11 +111,29 @@ plt.show()
 
 <img src="trace.png" alt="Full log-posterior trace with a dashed burn-in boundary and a closer view of the last 5,000 draws" width="720">
 
-*The upper panel marks the 200,000-draw boundary on the full chain, and the lower panel shows movement over the final 5,000 draws.*
+*The top panel shows the 200k draw mark on the full chain, and the bottom panel shows movement over the last 5k draws.*
 
-## 6. Plot the marginal posteriors
+## 6. Estimate the effective sample size of the log posterior
 
-Read the panels across each row. The first row shows carboxylation capacity (`Vmax`) and respiration (`Rd`), the second shows light-use efficiency (`al`, α) and curvature of the light response (`th`, θ), and the third shows electron transport capacity (`Jmax`) and triose phosphate utilization capacity (`Tp`). Use the `.figure` of any returned Matplotlib axis to save the whole grid.
+Use the retained log posterior trace to estimate how many independent draws would be required to achieve a mean log posterior of the same precision. The approximate effective sample size (ESS) is the number of retained draws divided by the trace's integrated autocorrelation time (IAT). With `par=-1`, `Ana` will look at the stored energy, which will have the same autocorrelation as the log posterior as the two are just opposite in sign.
+
+```python
+fit.Ana(par=-1, burn_in=burn_in, maxlag=256)
+plt.close(fit.figures["trace"])  # Ana also creates a trace figure.
+iat = fit.run_info["iat_raw"]
+ess = len(retained) / iat
+print(f"Approximate ESS for the log posterior: {ess:,.0f}")
+```
+
+`Ana` rounds the IAT up to the nearest whole number before printing `IAT/n` where **n=6** is the number of fitted parameters. The ESS calculation above uses the unrounded IAT. For comparison, the archived P35L4C fit gives the following result.
+
+| Trace | Retained draws | IAT (draws) | Printed IAT/n | Approx. ESS |
+| --- | ---: | ---: | ---: | ---: |
+| Log posterior | 1,000,000 | 19.303 | 3.3 | 51,806 |
+
+## 7. Plot the marginal posteriors
+
+Read the panels across each row. The top row has carboxylation capacity (`Vmax`) and respiration (`Rd`), the middle row has light use efficiency (`al`, α) and curvature of the light response (`th`, θ) and the bottom row has electron transport capacity (`Jmax`) and triose phosphate utilisation capacity (`Tp`). Use the `.figure` of any returned Matplotlib axis to save the whole grid.
 
 ```python
 post_axes = fit.PlotAllPost(burn_in=200_000, kde=True)
@@ -127,20 +145,20 @@ plt.show()
 
 <img src="marginals.png" alt="Six marginal posterior densities with orange joint MAP markers and a long right tail for Tp" width="720">
 
-*Each dashed line marks one coordinate of the same joint maximum a posteriori (MAP) draw, which can fall away from the peak of an individual density.*
+*Each dashed line represents one coordinate of the same joint MAP (maximum a posteriori) draw, which can lie away from the peak of an individual density.*
 
-The densities use retained draws. `PlotAllPost` finds its MAP marker over the full stored chain. For the paper’s fit that draw falls after burn-in. Compare the widths and tails of your densities with the green densities in panels A–F of Supplementary Figure S28.
+The densities use retained draws. `PlotAllPost` finds its MAP marker over the full stored chain and for the paper's fit that draw falls after burn-in. Compare your density widths and tails with the green densities in panels A-F of Supplementary Figure S28.
 
-## 7. Plot A–Ci and A–I predictions from the joint posterior
+## 8. Plot A–Ci and A–I predictions from the joint posterior
 
-Follow `AnalyzePlantClassic` and select rows at regular intervals, starting with the first retained draw. For P35L4C, taking every 1,000th row from the 1,000,000 retained draws gives **1,000 joint draws**. This spacing can reduce autocorrelation between selected draws, though some dependence may remain. Use the same six-parameter vectors for both the A–Ci and A–I curves.
+Follow `AnalyzePlantClassic` and select rows at regular intervals, starting with the first retained draw. For P35L4C, take every 1000th row from the 1,000,000 retained draws to get **1000 joint draws**. That spacing will help to reduce the autocorrelation between the selected draws. Use the same six-parameter vectors for both the A–Ci and A–I curves.
 
 ```python
 step = max(1, len(retained) // 1_000)
 draws = retained[::step, :-1]  # Exclude the energy column.
 ```
 
-For each protocol, use PhotoBayes’ standard 100-point curve grid over the measured range. Interpolate the input conditions, including leaf temperature, then evaluate assimilation for every joint draw at those conditions.
+For each protocol, use PhotoBayes' standard 100-point curve grid over the measured range. Interpolate the input conditions (including leaf temperature), then evaluate assimilation at every joint draw under those conditions.
 
 ```python
 def predict_curve(curve, driver, draws):
@@ -152,7 +170,7 @@ def predict_curve(curve, driver, draws):
     return grid, predictions
 ```
 
-Use PhotoBayes’ `PlotSolnsMC` with the predefined `PREDICTIVE_BLUE` color. Its standard settings draw the pointwise posterior median and shade central intervals out to 95%. All P35L4C observations belong to the ambient-oxygen group (`ox="high"`).
+Use PhotoBayes' `PlotSolnsMC` with the pre-defined `PREDICTIVE_BLUE` color. The default settings plot the pointwise posterior median and shade the central interval out to 95%. All the P35L4C observations are in the ambient oxygen group (`ox="high"`).
 
 ```python
 from plotstyle import PREDICTIVE_BLUE, prediction_scale
@@ -179,24 +197,6 @@ plt.show()
 
 <img src="curves.png" alt="Green observations on both response curves, with a violet posterior median and blue bands showing uncertainty in fitted assimilation" width="720">
 
-*The blue shading spans the central 95% of fitted assimilation values at each point, with darker blue near the median and green points marking the observations.*
+*The blue shading covers the central 95% of the fitted assimilation values at each point, with darker blue being closer to the median and the green points being the observations.*
 
 Compare the shape and width of your bands with the blue PhotoBayes bands in panel G of Supplementary Figure S28.
-
-## 8. Estimate the effective sample size of the log posterior
-
-Use the retained log-posterior trace to estimate how many independent draws would give a mean log posterior of comparable precision. The approximate effective sample size (ESS) is the number of retained draws divided by the trace’s integrated autocorrelation time (IAT). With `par=-1`, `Ana` analyzes the stored energy, which has the same autocorrelation as the log posterior because the two differ only in sign.
-
-```python
-fit.Ana(par=-1, burn_in=burn_in, maxlag=256)
-plt.close(fit.figures["trace"])  # Ana also creates a trace figure.
-iat = fit.run_info["iat_raw"]
-ess = len(retained) / iat
-print(f"Approximate ESS for the log posterior: {ess:,.0f}")
-```
-
-`Ana` rounds the IAT up to a whole draw before printing `IAT/n`, where **n = 6** is the number of fitted parameters. The ESS calculation above uses the unrounded IAT. For comparison, the archived P35L4C fit gives the following result.
-
-| Trace | Retained draws | IAT (draws) | Printed IAT/n | Approx. ESS |
-| --- | ---: | ---: | ---: | ---: |
-| Log posterior | 1,000,000 | 19.303 | 3.3 | 51,806 |
