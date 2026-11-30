@@ -593,21 +593,14 @@ def AnalyzePlantClassic( plant, Data, model, SimulateData=False,
 if __name__ == "__main__":
     
     ### Example analyzing plant data using the canonical GEX_018 model
-    ### Create an interfase to read, clean and/or adapt the data to PhotoBayes
-    from ReadData import ReadUriel
-    
-    #  Examples of Uriel plants, "P1L10A" does not have Error column
-    plants = [ "P6L2E", "P11L7C", "P32L8E", "P8L1D", "P19L11C", "P3L5B"]
-    
-    plant = plants[1] # select one
-    
-    ### Read the data for the plant:
-    Data = ReadUriel(plant=plant)
-    
-    sel_A_I = (Data['CurveID'] == 1).to_numpy() # Light varying experiment
-    sel_A_C = (Data['CurveID'] == 2).to_numpy() # Carbon varying experiment
+    from ReadData import ReadEly
+
+    plant = "P35L4C"
+    Data = ReadEly(plant=plant)
+
+    sel_A_I = (Data['curve_type'] == 'A-I').to_numpy()
+    sel_A_C = (Data['curve_type'] == 'A-Ci').to_numpy()
     RefO = Data['O'].loc[0] # One single O level is assumed
-    Data['Error'] *= 10 # OJO !!!!!!!
 
     ### Make an instance of the model:
     model = GEX_018(par=['Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp'])
