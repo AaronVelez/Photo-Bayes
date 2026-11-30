@@ -21,7 +21,7 @@ Both curve types report `A`, `Ci`, `CO2s`, `Patm`, `Qin`, `RHs`, and `Tleaf` usi
 | `Qin` | µmol photons m⁻² s⁻¹ | Measured photosynthetic photon flux density incident on the leaf. The 32 small negative readings occurred at A–I steps with the light set to zero. |
 | `RHs` | % | Measured relative humidity of chamber air. |
 | `Tleaf` | °C | Measured leaf temperature. |
-| `Oi` | mmol O₂ mol⁻¹ | Intercellular O₂ mole fraction assumed from the 21% O₂ treatment (210 mmol mol⁻¹). |
+| `Oi` | mmol O₂ mol⁻¹ | Intercellular O₂ mole fraction, assumed to be 210 mmol mol⁻¹ because the measurements used ambient air (approximately 21% O₂). |
 | `Error` | µmol CO₂ m⁻² s⁻¹ | Calibrated measurement-error standard deviation of `A` for this observation. The A–I calibration uses nominal flow. The A–Ci calibration uses reference CO₂. |
 | `CO2r` | µmol CO₂ mol⁻¹ | Measured CO₂ concentration in wet reference air entering the chamber. |
 | `flow` | µmol s⁻¹ | Measured molar flow of air into the chamber. |
