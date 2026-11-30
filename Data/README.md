@@ -9,7 +9,7 @@ Both curve types report `A`, `Ci`, `CO2s`, `Patm`, `Qin`, `RHs`, and `Tleaf` usi
 | Column | Unit or format | Meaning |
 | --- | --- | --- |
 | `Sample_ID` | Text | Plant identifier shared by the CSV filename and the original measurement records. |
-| `genotype` | Text | Wheat genotype of the sampled plant. |
+| `genotype` | Text | Wheat line name (CIMMYT cross name). |
 | `curve_type` | `A-Ci` or `A-I` | CO₂-response or light-response protocol. |
 | `curve_id` | Text | Plant and protocol identifier, ending in `_ACi` or `_AQ`. |
 | `date` | YYYY-MM-DD | Date from the observation timestamp. |
@@ -31,6 +31,25 @@ Both curve types report `A`, `Ci`, `CO2s`, `Patm`, `Qin`, `RHs`, and `Tleaf` usi
 | `source_file` | Filename | Curated curve workbook, either `ACi-Curves.xlsx` or `AQ-Curves.xlsx`. |
 | `source_row` | Integer | Physical worksheet row in `source_file`, counting from 1 and including the header and units rows. |
 | `instrument_row` | Integer | Physical worksheet row in `InstrumentOutput.xlsx`, using the same numbering. |
+
+## Wheat line identifiers
+
+The CIMMYT GID identifies each wheat line. Each of the three plants sampled from that line has its own `Sample_ID`.
+
+| `genotype` | CIMMYT GID |
+| --- | --- |
+| `1447/PASTOR//KRICHAUFF` | 5638668 |
+| `BACANORA T 88` | 16122 |
+| `BAJ #1` | 5106304 |
+| `BAV92/SERI` | 5180627 |
+| `BAVIACORA M 92` | 447647 |
+| `BECARD` | 5398160 |
+| `BORLAUG100 F2014` | 7806808 |
+| `HE1/2*CNO79//BAV92` | 6056238 |
+| `SERI M 82` | 3895 |
+| `SERI/BAV92` | 5525545 |
+| `SUPER 152` | 5390612 |
+| `WBLL1*2/4/BABAX/LR42//BABAX/3/BABAX/LR42//BABAX` | 6179253 |
 
 ## Measurement processing and source records
 
