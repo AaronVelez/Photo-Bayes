@@ -28,7 +28,7 @@ print(counts)
 assert len(data) == 77 and counts.to_dict() == {"A-Ci": 67, "A-I": 10}
 ```
 
-Expect **77 observations (67 A-Ci and 10 A-I)**. `ReadEly` reads `Data/P35L4C.csv` in file order and renames `Ci`, `Oi` and `Tleaf` to the model inputs `C`, `O`, and `T`. Column definitions and units are as per `Data/README.md`.
+Expect **77 observations (67 A-Ci and 10 A-I)**. `ReadEly` reads `Data/P35L4C.csv` in file order and renames `Ci`, `Oi`, and `Tleaf` to the model inputs `C`, `O`, and `T`. `Data/README.md` lists the column definitions and units.
 
 ## 3. Configure the model
 
@@ -90,7 +90,7 @@ Each row is one joint draw of the six parameters followed by its energy (negativ
 
 ## 5. Inspect the log-posterior trace
 
-`PlotTs(par=-1)` will already plot the log posterior with the correct sign. Look along the full trace for any persistent up or down drift after burn-in. A shorter window makes it much easier to see long stretches that are flat (i.e. where the sampler hardly moves at all).
+`PlotTs(par=-1)` will already plot the log posterior with the correct sign. Look along the full trace for any persistent up or down drift after burn-in. A shorter window makes it much easier to see long stretches that are flat (i.e., where the sampler hardly moves at all).
 
 ```python
 import matplotlib.pyplot as plt
@@ -111,7 +111,7 @@ plt.show()
 
 <img src="trace.png" alt="Full log-posterior trace with a dashed burn-in boundary and a closer view of the last 5,000 draws" width="720">
 
-*The top panel shows the 200k draw mark on the full chain, and the bottom panel shows movement over the last 5k draws.*
+*The top panel shows the 200,000-draw mark on the full chain, and the bottom panel shows movement over the last 5,000 draws.*
 
 ## 6. Estimate the effective sample size of the log posterior
 
@@ -133,7 +133,7 @@ print(f"Approximate ESS for the log posterior: {ess:,.0f}")
 
 ## 7. Plot the marginal posteriors
 
-Read the panels across each row. The top row has carboxylation capacity (`Vmax`) and respiration (`Rd`), the middle row has light use efficiency (`al`, α) and curvature of the light response (`th`, θ) and the bottom row has electron transport capacity (`Jmax`) and triose phosphate utilisation capacity (`Tp`). Use the `.figure` of any returned Matplotlib axis to save the whole grid.
+Read the panels across each row. The top row has carboxylation capacity (`Vmax`) and respiration (`Rd`), the middle row has light use efficiency (`al`, α) and curvature of the light response (`th`, θ), and the bottom row has electron transport capacity (`Jmax`) and triose phosphate utilization capacity (`Tp`). Use the `.figure` of any returned Matplotlib axis to save the whole grid.
 
 ```python
 post_axes = fit.PlotAllPost(burn_in=200_000, kde=True)
@@ -151,7 +151,7 @@ The densities use retained draws. `PlotAllPost` finds its MAP marker over the fu
 
 ## 8. Plot A–Ci and A–I predictions from the joint posterior
 
-Follow `AnalyzePlantClassic` and select rows at regular intervals, starting with the first retained draw. For P35L4C, take every 1000th row from the 1,000,000 retained draws to get **1000 joint draws**. That spacing will help to reduce the autocorrelation between the selected draws. Use the same six-parameter vectors for both the A–Ci and A–I curves.
+Follow `AnalyzePlantClassic` and select rows at regular intervals, starting with the first retained draw. For P35L4C, take every 1,000th row from the 1,000,000 retained draws to get **1,000 joint draws**. That spacing will help to reduce the autocorrelation between the selected draws. Use the same six-parameter vectors for both the A–Ci and A–I curves.
 
 ```python
 step = max(1, len(retained) // 1_000)
@@ -170,7 +170,7 @@ def predict_curve(curve, driver, draws):
     return grid, predictions
 ```
 
-Use PhotoBayes' `PlotSolnsMC` with the pre-defined `PREDICTIVE_BLUE` color. The default settings plot the pointwise posterior median and shade the central interval out to 95%. All the P35L4C observations are in the ambient oxygen group (`ox="high"`).
+Use PhotoBayes' `PlotSolnsMC` with the predefined `PREDICTIVE_BLUE` color. The default settings plot the pointwise posterior median and shade the central interval out to 95%. All the P35L4C observations are in the ambient oxygen group (`ox="high"`).
 
 ```python
 from plotstyle import PREDICTIVE_BLUE, prediction_scale

@@ -2,7 +2,7 @@
 
 ## Description
 
-Photo-Bayes provides Bayesian inference of photosynthetic parameters using Farquhar-von Caemmerer-Berry (FvCB) models and the t-walk Markov chain Monte Carlo (MCMC) sampler. It includes tools for loading gas exchange observations, parameter estimation and plotting the fitted curves and posterior uncertainty.
+Photo-Bayes provides Bayesian inference of photosynthetic parameters using Farquhar-von Caemmerer-Berry (FvCB) models and the t-walk Markov chain Monte Carlo (MCMC) sampler. It includes tools for loading gas exchange observations, estimating parameters, and plotting the fitted curves and posterior uncertainty.
 
 ## Releases
 
@@ -15,11 +15,11 @@ Photo-Bayes provides Bayesian inference of photosynthetic parameters using Farqu
 
 The two main classes in [PhotoBayes.py](PhotoBayes.py) are `PhotoBayesModel` and `PhotoBayes`. `PhotoBayesModel` is the photosynthesis model. `PhotoBayes` is the class that fits that model to the data.
 
-`PhotoBayesModel` records which parameters are to be estimated and specifies the inputs and outputs of the `Eval` method. `PhotoBayes` calls `Eval` to predict the response at each measurement condition for a given set of parameter values and then compares those predictions against the observations. Its `RunMCMC` method uses the t-walk sampler to sample from the joint posterior of the parameters. It also provides methods for saving, reloading and analysing the resulting chain.
+`PhotoBayesModel` records which parameters are to be estimated and specifies the inputs and outputs of the `Eval` method. `PhotoBayes` calls `Eval` to predict the response at each measurement condition for a given set of parameter values and then compares those predictions against the observations. Its `RunMCMC` method uses the t-walk sampler to sample from the joint posterior of the parameters. It also provides methods for saving, reloading, and analyzing the resulting chain.
 
-[PHB_FvCB.py](PHB_FvCB.py) contains the Farquhar–von Caemmerer–Berry photosynthesis models. `GasExchange` extends `PhotoBayesModel` and defines net CO2 assimilation as the response to be fitted. `FvCB3` extends `GasExchange` and provides the assimilation calculation common to all of these models. The various subclasses provide the equations for the specific processes (e.g. the response of electron transport to light).
+[PHB_FvCB.py](PHB_FvCB.py) contains the Farquhar–von Caemmerer–Berry photosynthesis models. `GasExchange` extends `PhotoBayesModel` and defines net CO2 assimilation as the response to be fitted. `FvCB3` extends `GasExchange` and provides the assimilation calculation common to all of these models. The various subclasses provide the equations for the specific processes (e.g., the response of electron transport to light).
 
-[ReadData.py](ReadData.py) loads the photosynthesis measurements into the format that `PhotoBayes` expects. [pyplotfuncmc.py](pyplotfuncmc.py) plots the fitted curves and their uncertainty bands. [plotstyle.py](plotstyle.py) contains the definitions of the colors, line styles and legends used in the plots.
+[ReadData.py](ReadData.py) loads the photosynthesis measurements into the format that `PhotoBayes` expects. [pyplotfuncmc.py](pyplotfuncmc.py) plots the fitted curves and their uncertainty bands. [plotstyle.py](plotstyle.py) contains the definitions of the colors, line styles, and legends used in the plots.
 
 ## Manuscript citation
 
