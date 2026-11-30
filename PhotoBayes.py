@@ -22,7 +22,7 @@ from pathlib import Path
 
 from numpy import array, ones, where, outer, linspace, zeros
 from numpy import asarray, argmin, ceil, isfinite, load, median, savez_compressed
-from numpy import max as np_max
+#from numpy import max as np_max
 from numpy import sum as np_sum
 from scipy.stats import uniform, norm
 
@@ -39,7 +39,7 @@ from plotstyle import (GREEN, VIOLET, YELLOW, ORANGE, OUTLINE, role_color, refer
 from pytwalk import pytwalk 
 
 def Uniform(Int):
-    """Returns a frozen instance of unifirm U(a,b) distribution, Int=[a,b].
+    """Returns a frozen instance of uniform U(a,b) distribution, Int=[a,b].
         uniform( loc=a, scale=b-a)
     """
     a = Int[0]
@@ -67,16 +67,20 @@ class PhotoBayesModel:
        Eval, with the signature call Eval(C, I, O, T, x).
            x is a list of q parameters, in the order of par (see below).
            return the corresponding values of A and Phi2.
-           It is vectorized in C, I, O, T and these most always be 1D array's
+           It is vectorized in C, I, O, T and these *most* always be 1D array's
            of the same size.
            
            See example in PHB_FvCB.py
         
        var_info: a dictionary with each parameter/variable information  
-        ### e.g. {'Vmax': { 'name': r"$V_{cmax}$",   'supp': [10.0,  200], 's_test': lambda x:10.0 < x < 200, 'units': "", 'info': ""}, ...} 
+        #    { 'A' : { 'name': r"$A$",          'supp': [ 0.0, 1000], 'ref_val': 200, 'units': r"$\mu$mol m$^2$ s$^{-1}$", 'info': "Net CO2 assimilation rate"},
+        #  'Phi2' : { 'name': r"$\Phi_{II}$",  'supp': [ 0.0,    1], 'ref_val': 0.5, 'units': "", 'info': "Effective quantum efficiency of PSII electron transport"}}
+        # 'info' is optional, and other items could be added.
 
        
         par: list of parameters to be estimated eg. [ 'Vmax', 'Ko', etc]
+        self.q =len(self.par) # Number of parameters in the model to be estimated
+
 
     """
     model_id = None
@@ -137,7 +141,7 @@ class PhotoBayesModel:
            be inferred.  These should be previously defined in __init__, e.g.
            self.Vmax = self.var_info['Vmax']['ref_val'] .
            
-           The orther of the parameters is as in the list self.par.
+           The order of the parameters is as in the list self.par.
            
         """
         if self.strict_parameters:
@@ -146,7 +150,7 @@ class PhotoBayesModel:
                 raise ValueError(f'x must be a finite vector of length {self.q}, ordered as par.')
         for i,par in enumerate(self.par):
             self.__dict__[par] = x[i]
-        ### This is a convinient and fast way to retrive the parameter values.
+        ### This is a *general*, convinient and fast way to retrive the parameter values.
         ### It is as fast as doing this, for example:
         ### self.Vmax, self.Tp, self.Rd, self.Gs, self.Ko  = x
 
@@ -596,16 +600,6 @@ class PhotoBayes:
             colors.update(summary_colors)
         summaries = []
         if show_summaries:
-            """*** This is a holucination of codex:
-            start, end, step = burn_in, None, 1
-            if not kde:
-                start = kwargs.get('start', -1) THIS IS NOT A GOOD IDEA, TO INVENT KWARGS!
-                start = start if start > 0 else burn_in
-                end = kwargs.get('end', -1)
-                end = self.ptw.T if end == -1 else end
-                step = kwargs.get('iat', 1)
-            **** we are not using start and end nor the iat in this function.
-            """
             sample = self.ptw.Output[burn_in:, :-1]
             if sample.shape[0] == 0:
                 raise ValueError('Posterior summaries require at least one draw.')
