@@ -1,8 +1,8 @@
 # Wheat leaf gas-exchange data
 
-Each CSV contains leaf gas exchange measurements from one wheat plant (*Triticum aestivum*) and is named after its `Sample_id`. The 36 plants are from 12 genotypes. Each plant has 67 rapid CO2-response observations (A–Ci) and 9 or 10 steady state light response observations (A–I, also known as AQ) giving a total of 2,763 observations.
+Each plant CSV contains leaf gas exchange measurements from one wheat plant (*Triticum aestivum*) and is named for the `Sample_ID` in the original measurement records. The 36 plants are from 12 genotypes. Each plant has 67 rapid CO2-response observations (A–Ci) and 9 or 10 steady state light response observations (A–I, also known as AQ) giving a total of 2,763 observations.
 
-Both curve types report `A`, `Ci`, `CO2`, `Patm`, `Qin`, `RH`, and `Tleaf` using the variable names and units of [Ely et al. (2021)](https://doi.org/10.1016/j.ecoinf.2021.101232).
+Both curve types report `A`, `Ci`, `CO2s`, `Patm`, `Qin`, `RHs`, and `Tleaf` using the names and units in the [ESS-DIVE variable definitions](https://ess-dive.gitbook.io/leaf-level-gas-exchange/1a_definedvariables) of [Ely et al. (2021)](https://doi.org/10.1016/j.ecoinf.2021.101232).
 
 ## Data dictionary
 
