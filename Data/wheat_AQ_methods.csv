@@ -1,0 +1,19 @@
+Metadata variable,Metadata
+dataType,AQ curves
+additionalDataIncluded,no
+instrumentOutputStatus,0
+plantType,C3
+leafType,graminoid
+requiredProtocols,"Light response at 21% O₂ and a reference CO₂ setpoint of 350 µmol mol⁻¹. Measurements were taken at ten nominal light levels, increasing from darkness to 2000 µmol photons m⁻² s⁻¹, with a wait at each level."
+mesophyllConductanceType,assumed infinite
+leafStatus,attached leaf
+leafAreaBasis,one-sided area
+leafAreaMethod,single leaf fills chamber of known area
+kineticConstants,Not applicable to the measured curve.
+growthEnvironment,Grown in nursery bags in a greenhouse under a randomized block design.
+experimentalTreatment,Twelve bread wheat (Triticum aestivum) lines from the High Biomass Association Panel I grew under common conditions. Three plants were measured per genotype.
+plantAge,Approximately 40 days after emergence.
+leafAge,"Youngest fully expanded mature leaf, usually the fourth or fifth leaf."
+canopyPosition,Youngest fully expanded leaf on the measured plant.
+canopyHeight,no
+lightExposure,Greenhouse daylight.

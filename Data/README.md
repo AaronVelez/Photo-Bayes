@@ -6,7 +6,7 @@ Both curve types report `A`, `Ci`, `CO2`, `Patm`, `Qin`, `RH`, and `Tleaf` using
 
 ## Data dictionary
 
-The A-I calibration uses nominal flow. The A-Ci calibration uses reference CO2. On the A-Ci rows, a nominal flow value of -9999 indicates that the A-I calibration does not apply.
+For A–Ci curves, the empty-chamber baseline was subtracted from `A`. For A–I curves, the stored diffusion-leak correction was subtracted from `A`. In both cases, `Ci` was recalculated from corrected `A`. The first five readings of each A–Ci ramp and nine A–I observations with negative corrected `Ci` were excluded. `Error` is the estimated standard deviation of measurement error in `A`, based on reference CO₂ (`CO2r`) for A–Ci and nominal flow for A–I. On A–Ci rows, `nominal_flow` is `-9999` (not applicable).
 
 | Column | Unit or format | Meaning |
 | --- | --- | --- |
