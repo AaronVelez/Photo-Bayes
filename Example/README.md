@@ -1,6 +1,6 @@
 # Fit one wheat plant with PhotoBayes
 
-Fit the CO2 response (A-Ci) and light response (A-I) measurements from wheat plant **P35L4C** into one model. Save your chain, check its performance, and then use it to generate the three figures below. The previews use the paper's P35L4C plant. Compare your own marginals to panels A-F and your fitted curves to panel G of Supplementary Figure S28.
+Fit the CO2 response (A-Ci) and light response (A-I) measurements from wheat plant **P35L4C** using one particular model. Save your MCMC chain, check its performance, and then use it to generate the three figures below. The previews use the paper's P35L4C plant. Compare your own marginals to panels A-F and your fitted curves to panel G of Supplementary Figure S28.
 
 ## 1. Download and install
 

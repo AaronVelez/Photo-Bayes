@@ -1,8 +1,8 @@
-# How Photo-Bayes models are organized
+# How photosynthesis models are organized in PhotoBayes
 
-The Photo-Bayes registry presents photosynthesis models as a tree of scientific decisions. Each decision node represents a **Registry factor** that asks one question, and each branch is a choice. The first factor groups models according to the measurements used for parameter estimation or calibration. The second factor identifies the biochemical model family. Within the three-limitation Farquhar–von Caemmerer–Berry (FvCB) family, five further factors determine how the model calculates net CO₂ assimilation.
+The model registry presents photosynthesis models as a tree of scientific decisions. Each decision node represents a **Registry factor** that asks one question, and each branch is a choice. The first factor groups models according to the measurements used for parameter estimation or calibration. The second factor identifies the biochemical model family. Within the three-limitation Farquhar–von Caemmerer–Berry (FvCB) family, five further factors determine how the model calculates net CO₂ assimilation.
 
-Models on the same branch share the choices made up to that point. An earlier choice can determine which later choices are relevant. For instance, a model that fits the electron transport rate directly has no light-response slope to specify. A model that predicts transport from irradiance must specify the efficiency with which incident light drives transport. Each complete path in the registry has a permanent model ID.
+Models on the same branch share the choices made up to that point. An earlier choice can determine which later choices are relevant. For instance, a model that fits the electron transport rate directly has no light-response slope to specify. A model that predicts electron transport from irradiance must specify the efficiency with which incident light drives transport. Each complete path in the registry has a permanent model ID.
 
 | Registry factor | Question | Level and definition\* |
 | --- | --- | --- |
