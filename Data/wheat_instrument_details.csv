@@ -1,0 +1,2 @@
+instrumentName,instrumentType,instrumentChamber,instrumentSoftwareVersion,instrumentSerial,calibrationDate,comments
+LI-6800 68C-831647,LI-COR Biosciences LI-6800 Portable Photosynthesis System,"6800-12A, serial CHM-10498, 1 × 3 cm aperture",Bluestem v.2.0.04,68C-831647,,"Sensor head 68H-891647 ran firmware 1.4.7. An external open-source white LED lamp supplied the measuring light (Vélez-Ramírez et al., 2025, https://doi.org/10.1002/aps3.11622). The instrument retained its original factory calibration throughout the wheat measurements."

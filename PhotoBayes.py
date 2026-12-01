@@ -3,9 +3,7 @@
 """
 Created on Wed Mar 18 12:58:45 2026
 
-@author: jac
-
-Andres Christen and Aaron Velez
+@authors: Andres Christen, Antonio Capella, Uriel Perez and Aaron Velez
 
 PhotoBayes:
 
