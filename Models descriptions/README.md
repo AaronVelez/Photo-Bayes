@@ -4,33 +4,98 @@ The model registry presents photosynthesis models as a tree of scientific decisi
 
 Models on the same branch share the choices made up to that point. An earlier choice can determine which later choices are relevant. For instance, a model that fits the electron transport rate directly has no light-response slope to specify. A model that predicts electron transport from irradiance must specify the efficiency with which incident light drives transport. Each complete path in the registry has a permanent model ID.
 
-| Registry factor | Question | Level and definition\* |
-| --- | --- | --- |
-| `InstrumentFamily` | What measurements inform parameter inference or calibration? | **`GasExchange`** uses gas exchange only, with net CO₂ assimilation (`A`) as the response. |
-| | | `GasExchangeFluor` uses both gas exchange and chlorophyll fluorescence to estimate parameters or calibrate the model. |
-| | | `FluorOnly` uses chlorophyll fluorescence alone to estimate parameters or calibrate the model. |
-| `ModelFamily` | Which biochemical model predicts assimilation? | `FvCB2Original` is the original FvCB model in which either Rubisco activity or regeneration of ribulose-1,5-bisphosphate (RuBP) is the limiting factor for assimilation. It is in the registry as a historical model. |
-| | | **`FvCB3`** adds triose phosphate utilization rate as a third potential limitation (alongside Rubisco activity and RuBP regeneration). |
-| `CcMode` | How does the model calculate the CO₂ concentration at the Rubisco carboxylation site? | **`CcEqualsCi`** sets chloroplastic CO₂ (`Cc`) equal to intercellular CO₂ (`Ci`), so the fitted biochemical parameters are apparent. |
-| | | `GmFixed` calculates `Cc` using an independently defined, finite value of mesophyll conductance (`gm`). |
-| | | `GmFitConst` estimates a single value of `gm` from the data and then uses that value for every observation in the fit. |
-| | | `GmFitVar` allows `gm` to vary and estimates it via a model that links conductance to assimilation. |
-| `JMode` | How does the model estimate the electron transport rate? | `JParam` fits the electron transport rate (`J`) directly at a given irradiance. |
-| | | `JLightRH` predicts `J` from incident irradiance (`I`) via a rectangular hyperbola. The initial slope and the maximum rate determine the shape of the curve. |
-| | | **`JLightNRH`** predicts `J` from incident irradiance using a non-rectangular hyperbola. A separate curvature parameter governs the transition to light saturation. |
-| | | `JFluorDirect` gets the transport rate directly from the chlorophyll fluorescence measurements via a calibration that links the fluorescence signal to the transport rate required by the model. |
-| | | `J2LightRH` predicts electron transport through photosystem II (PSII) from absorbed irradiance using a rectangular hyperbola. |
-| | | `J2LightNRH` predicts electron transport through PSII from absorbed irradiance using a non-rectangular hyperbola. |
-| `AlphaMode` | How does the model represent light-use efficiency (α)? | `AlphaNotUsed` drops the light-response slope α because `J` is fitted directly or obtained from calibrated fluorescence. |
-| | | **`AlphaLumped`** combines the components of light-use efficiency into one effective slope, which can be fixed or estimated. |
-| | | `AlphaSplitFixed` represents the individual components of light-use efficiency and holds each at its specified value throughout the fit. |
-| | | `AlphaSplitFit` estimates one component from gas exchange with the rest held fixed. With fluorescence, it can estimate several components if the observations can distinguish between their effects. |
-| `KineticsMode` | Which Rubisco kinetic parameters can the model fit actually estimate? | **`LitTemp`** fixes the 25 °C reference values for Rubisco's Michaelis constants for CO₂ (`Kc`) and O₂ (`Ko`) and for the CO₂ compensation point in the absence of mitochondrial respiration (Γ\*). It also fixes their activation energies. Both sets of values use literature values by default. |
-| | | `InferConstants` estimates the kinetic parameters' reference values while holding the activation energies constant. |
-| | | `InferActivation` estimates the activation energies that govern the temperature response, holding the kinetic parameters' reference values constant. |
-| | | `InferBoth` allows the fit to determine both the kinetic parameters' reference values and their activation energies. |
-| `PhotorespiratoryExportMode` | How much photorespiratory carbon can escape the return pathway? | **`PRClosed`** sets carbon export to other pathways to zero. Normal photorespiratory CO₂ release still takes place. |
-| | | `PRSerineExport` allows up to 75% of the glycolate carbon to exit the pathway as serine. All other export routes remain shut. |
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Registry factor</th>
+      <th scope="col">Question</th>
+      <th scope="col">Levels and definitions*</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>InstrumentFamily</code></td>
+      <td>What measurements inform parameter inference or calibration?</td>
+      <td>
+        <ul>
+          <li><strong><code>GasExchange</code></strong> uses gas exchange only, with net CO₂ assimilation (<code>A</code>) as the response.</li>
+          <li><code>GasExchangeFluor</code> uses both gas exchange and chlorophyll fluorescence to estimate parameters or calibrate the model.</li>
+          <li><code>FluorOnly</code> uses chlorophyll fluorescence alone to estimate parameters or calibrate the model.</li>
+        </ul>
+      </td>
+    </tr>
+    <tr>
+      <td><code>ModelFamily</code></td>
+      <td>Which biochemical model predicts assimilation?</td>
+      <td>
+        <ul>
+          <li><code>FvCB2Original</code> is the original FvCB model in which either Rubisco activity or regeneration of ribulose-1,5-bisphosphate (RuBP) is the limiting factor for assimilation. It is in the registry as a historical model.</li>
+          <li><strong><code>FvCB3</code></strong> adds triose phosphate utilization rate as a third potential limitation (alongside Rubisco activity and RuBP regeneration).</li>
+        </ul>
+      </td>
+    </tr>
+    <tr>
+      <td><code>CcMode</code></td>
+      <td>How does the model calculate the CO₂ concentration at the Rubisco carboxylation site?</td>
+      <td>
+        <ul>
+          <li><strong><code>CcEqualsCi</code></strong> sets chloroplastic CO₂ (<code>Cc</code>) equal to intercellular CO₂ (<code>Ci</code>), so the fitted biochemical parameters are apparent.</li>
+          <li><code>GmFixed</code> calculates <code>Cc</code> using an independently defined, finite value of mesophyll conductance (<code>gm</code>).</li>
+          <li><code>GmFitConst</code> estimates a single value of <code>gm</code> from the data and then uses that value for every observation in the fit.</li>
+          <li><code>GmFitVar</code> allows <code>gm</code> to vary and estimates it via a model that links conductance to assimilation.</li>
+        </ul>
+      </td>
+    </tr>
+    <tr>
+      <td><code>JMode</code></td>
+      <td>How does the model estimate the electron transport rate?</td>
+      <td>
+        <ul>
+          <li><code>JParam</code> fits the electron transport rate (<code>J</code>) directly at a given irradiance.</li>
+          <li><code>JLightRH</code> predicts <code>J</code> from incident irradiance (<code>I</code>) via a rectangular hyperbola. The initial slope and the maximum rate determine the shape of the curve.</li>
+          <li><strong><code>JLightNRH</code></strong> predicts <code>J</code> from incident irradiance using a non-rectangular hyperbola. A separate curvature parameter governs the transition to light saturation.</li>
+          <li><code>JFluorDirect</code> gets the transport rate directly from the chlorophyll fluorescence measurements via a calibration that links the fluorescence signal to the transport rate required by the model.</li>
+          <li><code>J2LightRH</code> predicts electron transport through photosystem II (PSII) from absorbed irradiance using a rectangular hyperbola.</li>
+          <li><code>J2LightNRH</code> predicts electron transport through PSII from absorbed irradiance using a non-rectangular hyperbola.</li>
+        </ul>
+      </td>
+    </tr>
+    <tr>
+      <td><code>AlphaMode</code></td>
+      <td>How does the model represent light-use efficiency (α)?</td>
+      <td>
+        <ul>
+          <li><code>AlphaNotUsed</code> drops the light-response slope α because <code>J</code> is fitted directly or obtained from calibrated fluorescence.</li>
+          <li><strong><code>AlphaLumped</code></strong> combines the components of light-use efficiency into one effective slope, which can be fixed or estimated.</li>
+          <li><code>AlphaSplitFixed</code> represents the individual components of light-use efficiency and holds each at its specified value throughout the fit.</li>
+          <li><code>AlphaSplitFit</code> estimates one component from gas exchange with the rest held fixed. With fluorescence, it can estimate several components if the observations can distinguish between their effects.</li>
+        </ul>
+      </td>
+    </tr>
+    <tr>
+      <td><code>KineticsMode</code></td>
+      <td>Which Rubisco kinetic parameters can the model fit actually estimate?</td>
+      <td>
+        <ul>
+          <li><strong><code>LitTemp</code></strong> fixes the 25 °C reference values for Rubisco's Michaelis constants for CO₂ (<code>Kc</code>) and O₂ (<code>Ko</code>) and for the CO₂ compensation point in the absence of mitochondrial respiration (Γ*). It also fixes their activation energies. Both sets of values use literature values by default.</li>
+          <li><code>InferConstants</code> estimates the kinetic parameters' reference values while holding the activation energies constant.</li>
+          <li><code>InferActivation</code> estimates the activation energies that govern the temperature response, holding the kinetic parameters' reference values constant.</li>
+          <li><code>InferBoth</code> allows the fit to determine both the kinetic parameters' reference values and their activation energies.</li>
+        </ul>
+      </td>
+    </tr>
+    <tr>
+      <td><code>PhotorespiratoryExportMode</code></td>
+      <td>How much photorespiratory carbon can escape the return pathway?</td>
+      <td>
+        <ul>
+          <li><strong><code>PRClosed</code></strong> sets carbon export to other pathways to zero. Normal photorespiratory CO₂ release still takes place.</li>
+          <li><code>PRSerineExport</code> allows up to 75% of the glycolate carbon to exit the pathway as serine. All other export routes remain shut.</li>
+        </ul>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 \* Not all registered models have been implemented yet.
 
@@ -50,7 +115,7 @@ GasExchange
 
 `AlphaLumped` supplies α, which is the initial slope of `J` versus `I` in `JLightNRH`. α is the product of leaf absorptance, the fraction of absorbed light that goes to PSII, and the maximum PSII quantum yield.
 
-For each observation, GEX-018 predicts net CO₂ assimilation as the **minimum** of three potential rates limited by Rubisco (`Ac`), electron transport (`Aj`), and triose phosphate utilization (`Ap`).
+For each observation, GEX-018 predicts net CO₂ assimilation as the minimum of three potential rates limited by Rubisco (`Ac`), electron transport (`Aj`), and triose phosphate utilization (`Ap`).
 
 `LitTemp` fixes the 25 °C reference constants and their activation energies. The evaluated Rubisco constants `Kc` and `Ko` are temperature dependent. The CO₂ compensation point in the absence of mitochondrial respiration, Γ\* (`Gs` in Python), is temperature dependent and also a function of O₂ mole fraction. Under `PRClosed`, carbon export to other pathways is zero, and the equations for `Ac` and `Aj` use Γ\* to account for the CO₂ released during photorespiration. For a full description of GEX-018, see [Manuscript citation](../README.md#manuscript-citation).
 
