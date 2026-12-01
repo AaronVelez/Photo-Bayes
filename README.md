@@ -2,7 +2,7 @@
 
 ## Description
 
-Photo-Bayes provides Bayesian inference of photosynthetic parameters using Farquhar-von Caemmerer-Berry (FvCB) models and the t-walk Markov chain Monte Carlo (MCMC) sampler. It includes tools for loading gas exchange observations, estimating parameters, and plotting the fitted curves and posterior uncertainty.
+Photo-Bayes provides Bayesian inference of photosynthetic parameters using Farquhar-von Caemmerer-Berry (FvCB) models and the t-walk Markov chain Monte Carlo (MCMC) sampler that uses the Metropolis–Hastings acceptance rule. It includes tools for loading gas exchange observations, estimating parameters, and plotting the fitted curves and posterior uncertainty.
 
 ## Releases
 
