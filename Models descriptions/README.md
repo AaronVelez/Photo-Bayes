@@ -54,31 +54,42 @@ For each observation, GEX-018 predicts net CO₂ assimilation as the **minimum**
 
 `LitTemp` fixes the 25 °C reference constants and their activation energies. The evaluated Rubisco constants `Kc` and `Ko` are temperature dependent. The CO₂ compensation point in the absence of mitochondrial respiration, Γ\* (`Gs` in Python), is temperature dependent and also a function of O₂ mole fraction. Under `PRClosed`, carbon export to other pathways is zero, and the equations for `Ac` and `Aj` use Γ\* to account for the CO₂ released during photorespiration. For a full description of GEX-018, see [Manuscript citation](../README.md#manuscript-citation).
 
-## Why Photo-Bayes uses classes
+## Photo-Bayes Python classes
 
 The Python class hierarchy in PhotoBayes tells you which models share the same equations and where their assumptions diverge. `FvCB3` is the class that defines the common rule for combining the three limiting rates. If you want to check a particular choice (say `JLightNRH`), you simply go to the class of that name. That class will contain the light-response equation along with its `Jmax` and curvature (`th`) parameters. A correction to that equation will be applicable to every model that inherits it.
 
 ## How GEX-018 inherits its equations
 
-Follow the triangles from `GEX_018` to its two immediate base classes. `PRClosed` provides the equations for `Aj` and `Ap` when photorespiratory export is zero. `LitTemp` takes its Rubisco kinetics from `RubiscoKinetics` and its light response from `AlphaLumped`. The dotted arrow indicates that a `PhotoBayes` fitting object will receive an instance of `GEX_018`. See [PHB_FvCB.py](../PHB_FvCB.py) and [PhotoBayes.py](../PhotoBayes.py).
+`PhotoBayesModel` is the **base class** for photosynthesis models. It defines the inputs and outputs of `Eval`. The actual equations used to predict assimilation are provided by the class's descendants. Each solid arrow in the diagram goes from a parent class to its immediate child. See [PhotoBayes.py](../PhotoBayes.py).
 
 ```mermaid
-classDiagram
-    direction TB
-    PhotoBayesModel <|-- GasExchange
-    GasExchange <|-- FvCB3
-    FvCB3 <|-- CcEqualsCi
-    CcEqualsCi <|-- JLightNRH
-    JLightNRH <|-- AlphaLumped
-    RubiscoKinetics <|-- LitTemp
-    AlphaLumped <|-- LitTemp
-    PRClosed <|-- GEX_018
-    LitTemp <|-- GEX_018
-    PhotoBayes ..> GEX_018 : receives an instance of
+flowchart TB
+    Base[["PhotoBayesModel<br/>model base class"]]
+    Gas["GasExchange"]
+    Fv["FvCB3"]
+    Cc["CcEqualsCi"]
+    J["JLightNRH"]
+    Alpha["AlphaLumped"]
+    Lit["LitTemp"]
+    Rubisco{{"RubiscoKinetics<br/>shared kinetics mixin"}}
+    PR{{"PRClosed<br/>photorespiratory export mixin"}}
+    GEX(["GEX_018<br/>concrete model"])
+    Fit["PhotoBayes<br/>model fitting"]
+
+    Base --> Gas --> Fv --> Cc --> J --> Alpha --> Lit --> GEX
+    Rubisco --> Lit
+    PR --> GEX
+    Fit -.->|uses an instance of| GEX
+
+    style Base stroke-width:4px,font-weight:bold
 ```
 
-`PhotoBayes.loglikelihood` calls `self.model.Eval(...)` on the model that it has. For a `GEX_018` instance, this is `FvCB3.Eval`, which in turn calls `FvCB3.Components`. Inside `Components`, `self` refers to the `GEX_018` instance. Its call to `self.J(I)` therefore makes a call to `JLightNRH.J`, which gets α from `AlphaLumped.LightEfficiency`.
+`GasExchange` inherits from `PhotoBayesModel` and uses net CO₂ assimilation as the response for fitting. Its child `FvCB3` defines the Rubisco-limited rate (`Ac`) and implements `Eval`. The `Eval` method calls `Components`, which then calculates net assimilation for each observation as the minimum of `Ac`, `Aj`, and `Ap`.
 
-`Components` uses `RubiscoKinetics.Kinetics` for the kinetic terms and `CcEqualsCi.Cc` for the CO₂ concentration at Rubisco. It then takes the minimum of the rates from `FvCB3.Ac`, `PRClosed.Aj` and `PRClosed.Ap` to give the net assimilation for each observation.
+`CcEqualsCi` extends `FvCB3` by setting chloroplastic CO₂ equal to intercellular CO₂. Its child `JLightNRH` defines the non-rectangular hyperbola which predicts the electron transport (`J`) from irradiance. `AlphaLumped` inherits this equation and provides its initial slope α via `LightEfficiency`.
 
-For a guided fit using the PhotoBayes tool, follow [Fit one wheat plant with PhotoBayes](../Example/README.md).
+The hexagons are mixins (base classes) that provide a particular bit of the model via multiple inheritance. `RubiscoKinetics` uses `FvCB3.TempResponse` to adjust `Kc`, `Ko`, and Γ\* (`Gs` in Python) for temperature. Its `Kinetics` method also scales Γ\* with oxygen mole fraction. `LitTemp` inherits the temperature-dependent kinetics from `RubiscoKinetics` and the light response from `AlphaLumped`. It maintains the 25 °C reference values and the activation energies as fixed during the fit.
+
+The `PRClosed` mixin defines the equations for `Aj` and `Ap` when photorespiratory carbon export is zero. It also supplies `Tp`, the maximum triose phosphate utilization capacity used to calculate `Ap`. In the registry path for GEX-018, the choice of Rubisco kinetics (`LitTemp`) comes immediately before the choice of photorespiratory export mode (`PRClosed`). The concrete Python class `GEX_018` inherits directly from both. See [PHB_FvCB.py](../PHB_FvCB.py).
+
+The dotted arrow shows how `PhotoBayes` makes use of an instance of `GEX_018` during the fitting process. Its `loglikelihood` method invokes the model’s inherited `Eval` method and compares the predicted net assimilation against the observations. The worked example is the application of this model to gas exchange data from a single wheat plant. [Fit a single wheat plant using PhotoBayes](../Example/README.md).

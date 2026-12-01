@@ -59,7 +59,9 @@ class Indicator:
         return self.a <= x <= self.b
 
 class PhotoBayesModel:
-    """Template class to define the photosynthesis model.  
+    """Base class for photosynthesis models.
+
+        Subclasses implement Eval to calculate model predictions.
         It has the methods
        Phi2 and A, with the signature call A(C, I, O, T, **kwargs) and
        Eval, with the signature call Eval(C, I, O, T, x).
