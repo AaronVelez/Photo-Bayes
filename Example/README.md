@@ -4,17 +4,31 @@ Fit the CO2 response (A-Ci) and light response (A-I) measurements from wheat pla
 
 ## 1. Download and install
 
-In a terminal with both git and conda installed, just run the following commands. Conda will create the `photo_bayes` environment from the repository's `environment.yml`.
+You'll need Git and Conda. For an automatic download, just sign in to the [GitHub CLI](https://cli.github.com/) via 'gh auth login'. Then run the following command in PowerShell, Bash or Zsh. It will look up the most recent Photo-Bayes release (including betas) and ask Git to clone the tag.
 
 ```shell
-git clone https://github.com/AaronVelez/Photo-Bayes.git
+git clone --depth 1 --branch "$(
+    gh api repos/AaronVelez/Photo-Bayes/releases --paginate --slurp --jq 'add | map(select(.draft == false)) | max_by(.published_at).tag_name'
+)" https://github.com/AaronVelez/Photo-Bayes.git
+```
+
+To select a release manually, copy the tag of the desired published release from [GitHub Releases](https://github.com/AaronVelez/Photo-Bayes/releases) and replace `TAG` in this command.
+
+```shell
+git clone --depth 1 --branch TAG https://github.com/AaronVelez/Photo-Bayes.git
+```
+
+After either download, enter the folder and confirm the PhotoBayes release tag. The commands below use that tag in the Conda environment name (for example, `photo_bayes_v1.0.0-beta-1`).
+
+```shell
 cd Photo-Bayes
-conda env create --file environment.yml --no-default-packages
-conda activate photo_bayes
+git describe --tags --exact-match
+conda env create --name "photo_bayes_$(git describe --tags --exact-match)" --file environment.yml --no-default-packages
+conda activate "photo_bayes_$(git describe --tags --exact-match)"
 python -c "import PhotoBayes, PHB_FvCB, ReadData, plotstyle, pyplotfuncmc"
 ```
 
-A successful import returns to the prompt. Run the Python blocks in order in one session (either in a script launched from the repo root or in a notebook using that directory and environment).
+A successful import returns to the prompt. Open `Example/README.md` from your downloaded copy and run the Python blocks in order in one session, either in a script launched from the repo root or in a notebook using that directory and environment.
 
 ## 2. Load plant P35L4C
 
