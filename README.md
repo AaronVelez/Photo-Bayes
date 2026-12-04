@@ -25,6 +25,8 @@ The two main classes in [PhotoBayes.py](PhotoBayes.py) are `PhotoBayesModel` and
 
 [plotstyle.py](plotstyle.py) contains the definitions of the colors, line styles, and legends used in the plots.
 
+For the assumptions that define each model, see the [Photosynthesis model registry](Models%20reference/README.md).
+
 ## Photobayes manuscript citation
 
 Uriel G. Pérez-Guerrero, J. Andres Christen, Antonio Capella Kort, Horacio A. Paz Hernandez, and Aarón I. Vélez-Ramírez. *PhotoBayes: a Bayesian inference tool that shows how precisely individual photosynthetic parameters can be estimated from experimental measurements*.

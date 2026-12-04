@@ -46,7 +46,7 @@ Expect **77 observations (67 A-Ci and 10 A-I)**. `ReadEly` reads `Data/P35L4C.cs
 
 ## 3. Configure the model
 
-Set the six independent uniform priors before fitting, as some of the `GEX_018` defaults differ from the manuscript limits. The reference values within the same block define the two starting states for the t-walk at 0.85 and 1.15 times the reference vector respectively.
+The Python class `GEX_018` implements [GEX-018](../Models%20reference/README.md#gex-018-as-a-worked-example). Set the six independent uniform priors before fitting, as some of the class defaults differ from the manuscript limits. The reference values within the same block define the two starting states for the t-walk at 0.85 and 1.15 times the reference vector respectively.
 
 ```python
 import numpy as np
