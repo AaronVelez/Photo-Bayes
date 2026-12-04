@@ -8,5 +8,7 @@ __pycache__/
 .history/
 
 # Model description Files
-models.tex
-models.docx
+/Models reference/models.tex
+/Models reference/models.docx
+/Models reference/GasExchange_model_implementation_plan.md
+/Models reference/GasExchange_model_implementation_plan.pdf

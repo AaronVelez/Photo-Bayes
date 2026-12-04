@@ -4,6 +4,8 @@ Each plant CSV contains leaf gas exchange measurements from one wheat plant (*Tr
 
 Both curve types report `A`, `Ci`, `CO2s`, `Patm`, `Qin`, `RHs`, and `Tleaf` using the names and units in the [ESS-DIVE variable definitions](https://ess-dive.gitbook.io/leaf-level-gas-exchange/1a_definedvariables) of [Ely et al. (2021)](https://doi.org/10.1016/j.ecoinf.2021.101232).
 
+The fitting tutorial uses measurements from plant `P35L4C` to estimate the parameters of [GEX-018](../Models%20reference/README.md#gex-018-as-a-worked-example).
+
 ## Data dictionary
 
 For A–Ci curves, the empty-chamber baseline was subtracted from `A`. For A–I curves, the stored diffusion-leak correction was subtracted from `A`. In both cases, `Ci` was recalculated from corrected `A`. The first five readings of each A–Ci ramp and nine A–I observations with negative corrected `Ci` were excluded. `Error` is the estimated standard deviation of measurement error in `A`, based on reference CO₂ (`CO2r`) for A–Ci and nominal flow for A–I. On A–Ci rows, `nominal_flow` is `-9999` (not applicable).

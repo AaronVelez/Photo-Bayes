@@ -1,6 +1,6 @@
 # How photosynthesis models are organized in PhotoBayes
 
-The model registry presents photosynthesis models as a tree of scientific decisions. Each decision node represents a **Registry factor** that asks one question, and each branch is a choice. The first factor groups models according to the measurements used for parameter estimation or calibration. The second factor identifies the biochemical model family. Within the three-limitation Farquhar–von Caemmerer–Berry (FvCB) family, five further factors determine how the model calculates net CO₂ assimilation.
+This PhotoBayes model reference shows how the registry organizes photosynthesis models into a tree of scientific decisions. Each decision node represents a **Registry factor** that asks one question, and each branch is a choice. The first factor groups models according to the measurements used for parameter estimation or calibration. The second factor identifies the biochemical model family. Within the three-limitation Farquhar–von Caemmerer–Berry (FvCB) family, five further factors determine how the model calculates net CO₂ assimilation.
 
 Models on the same branch share the choices made up to that point. An earlier choice can determine which later choices are relevant. For instance, a model that fits the electron transport rate directly has no light-response slope to specify. A model that predicts electron transport from irradiance must specify the efficiency with which incident light drives transport. Each complete path in the registry has a permanent model ID.
 
@@ -117,7 +117,7 @@ GasExchange
 
 For each observation, GEX-018 predicts net CO₂ assimilation as the minimum of three potential rates limited by Rubisco (`Ac`), electron transport (`Aj`), and triose phosphate utilization (`Ap`).
 
-`LitTemp` fixes the 25 °C reference constants and their activation energies. The evaluated Rubisco constants `Kc` and `Ko` are temperature dependent. The CO₂ compensation point in the absence of mitochondrial respiration, Γ\* (`Gs` in Python), is temperature dependent and also a function of O₂ mole fraction. Under `PRClosed`, carbon export to other pathways is zero, and the equations for `Ac` and `Aj` use Γ\* to account for the CO₂ released during photorespiration. For a full description of GEX-018, see [Manuscript citation](../README.md#manuscript-citation).
+`LitTemp` fixes the 25 °C reference constants and their activation energies. The evaluated Rubisco constants `Kc` and `Ko` are temperature dependent. The CO₂ compensation point in the absence of mitochondrial respiration, Γ\* (`Gs` in Python), is temperature dependent and also a function of O₂ mole fraction. Under `PRClosed`, carbon export to other pathways is zero, and the equations for `Ac` and `Aj` use Γ\* to account for the CO₂ released during photorespiration. For a full description of GEX-018, see [Manuscript citation](../README.md#photobayes-manuscript-citation).
 
 ## Photo-Bayes Python classes
 
