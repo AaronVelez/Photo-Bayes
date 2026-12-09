@@ -27,9 +27,9 @@ The two main classes in [PhotoBayes.py](PhotoBayes.py) are `PhotoBayesModel` and
 
 For the assumptions that define each model, see the [Photosynthesis model registry](Models%20reference/README.md).
 
-## Photobayes manuscript citation
+## PhotoBayes manuscript citation
 
-Uriel G. Pérez-Guerrero, J. Andres Christen, Antonio Capella Kort, Horacio A. Paz Hernandez, and Aarón I. Vélez-Ramírez. *PhotoBayes: a Bayesian inference tool that shows how precisely individual photosynthetic parameters can be estimated from experimental measurements*.
+Uriel G. Pérez-Guerrero, J. Andres Christen, Antonio Capella Kort, Horacio A. Paz Hernandez, and Aarón I. Vélez-Ramírez. *PhotoBayes: a Bayesian inference tool that shows how precisely individual photosynthetic parameters can be estimated from experimental measurements*. [bioRxiv preprint, version 1](https://www.biorxiv.org/content/10.64898/2026.12.04.771178v1), posted December 8, 2026. DOI [10.64898/2026.12.04.771178](https://doi.org/10.64898/2026.12.04.771178).
 
 ## Example
 
