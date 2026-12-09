@@ -149,22 +149,11 @@ class FvCB3(GasExchange):
         return np.minimum(np.minimum(Ac, Aj), Ap)
 
     def A(self, C, I, O, Gs, Kc, Ko, J, Vmax, Tp, Rd):
-        """Return the minimum of the three assimilation components."""
+        """Evaluate the three limitations at the supplied biochemical CO2 concentration."""
         Ac = self.Ac(C, O, Gs, Kc, Ko, Vmax, Rd)
         Aj = self.Aj(C, O, Gs, J, Rd)
-        Ap = np.broadcast_to(self.Ap(Tp, Rd), Ac.shape)
+        Ap = np.broadcast_to(self.Ap(Tp, Rd, Cc=C, Gs=Gs), np.shape(Ac))
         return self._minimum(Ac, Aj, Ap)
-
-    def TempResponse(self, P25, E, T=25):
-        """25 C-normalized Arrhenius; E in J/mol, T in C, no unit conversions."""
-        T = np.asarray(T, dtype=float)
-        if not np.isfinite(T).all() or np.any(T <= -K_C):
-            raise ValueError('T must be finite and above absolute zero (-273.15 C).')
-        with np.errstate(over='ignore', invalid='ignore'):
-            value = P25 * exp(E/R * (1/298.15 - 1/(T+K_C)))
-        if not np.isfinite(value).all():
-            raise ValueError('Arrhenius response is nonfinite for the supplied T, P25 and E.')
-        return value
 
     @staticmethod
     def _inputs(C, I, O, T):
@@ -187,11 +176,11 @@ class FvCB3(GasExchange):
                 raise ValueError(f'{name} must be scalar.')
             _nonnegative(getattr(self, name), name)
         Kc, Ko, Gs = self.Kinetics(T, O)
-        Cc = self.Cc(C)
         J = self.J(I)
+        Cc = self.Cc(C, O=O, Gs=Gs, Kc=Kc, Ko=Ko, J=J)
         Ac = self.Ac(Cc, O, Gs, Kc, Ko, self.Vmax, self.Rd)
         Aj = self.Aj(Cc, O, Gs, J, self.Rd)
-        Ap = np.broadcast_to(self.Ap(self.Tp, self.Rd), C.shape).copy()
+        Ap = np.broadcast_to(self.Ap(self.Tp, self.Rd, Cc=Cc, Gs=Gs), C.shape).copy()
         A = self._minimum(Ac, Aj, Ap)
         if not np.isfinite(A).all():
             raise ValueError('Assimilation produced nonfinite values.')
@@ -318,17 +307,83 @@ class CcEqualsCi(FvCB3):
             'C': _variable(r'$C_i$', (0, 1000), 200, r'$\mu$mol CO$_2$ mol$^{-1}$ air',
                            'Intercellular CO2 mole fraction; Cc = Ci')}))
 
-    def Cc(self, C):
+    def Cc(self, C, **conditions):
         return C
 
 
-class JLightNRH(CcEqualsCi):
+class ConstantGm(FvCB3):
+    """Couple diffusion to the selected biochemical limitations at constant gm."""
+
+    @staticmethod
+    def _inputs(C, I, O, T):
+        """Repeat scalar conditions across rows, including a single scalar observation."""
+        C, I, O, T = np.broadcast_arrays(np.atleast_1d(C), I, O, T)
+        return FvCB3._inputs(C, I, O, T)
+
+    def Cc(self, C, *, O, Gs, Kc, Ko, J):
+        """Apply Cc = Ci - A/gm algebraically to the active FvCB limitations.
+
+        For A = Q*(Cc-Gs)/(Cc+D) - Rd, substitution gives a quadratic.
+        In Cc its coefficients are gm, Q-Rd+gm*(D-Ci), -(gm*Ci+Rd)*D-Q*Gs.
+        Computing Cc directly retains precision when Ci and A/gm nearly coincide.
+        """
+        gm = _nonnegative(self.gm, 'gm', positive=True).item()
+        scale = max(1., gm)
+        g = gm / scale
+        supply = g * C + self.Rd / scale
+
+        def quadratic_cc(capacity, offset):
+            # Scaled equation g*Cc**2 + 2*b*Cc - k = 0, with k >= 0.
+            b = 0.5 * ((capacity - self.Rd) / scale + g * (offset - C))
+            k = supply * offset + (capacity / scale) * Gs
+            # Choose the equivalent positive-root formula that adds like signs.
+            magnitude = np.hypot(b, np.sqrt(g) * np.sqrt(k)) + np.abs(b)
+            cc = np.divide(k, magnitude, out=np.zeros_like(magnitude),
+                           where=(b >= 0) & (magnitude != 0))
+            return np.divide(magnitude, g, out=cc, where=b < 0)
+
+        def constant_cc(ci, net_rate):
+            # A negative candidate cannot limit: the Rubisco root is nonnegative.
+            return np.maximum(0., g * ci - net_rate / scale) / g
+
+        rubisco_cc = quadratic_cc(self.Vmax, Kc * (1 + O / Ko))
+        return self._cc_with_export(C, Gs, J, rubisco_cc, quadratic_cc, constant_cc)
+
+
+class GmFitConst(ConstantGm):
+    """One finite mesophyll conductance shared by every observation in a fit."""
+
+    def __init__(self, **kwargs):
+        gm = _variable(r'$g_m$', (0.01, 1.00), 0.30, r'mol CO$_2$ m$^{-2}$ s$^{-1}$',
+                       'Mesophyll conductance shared across observations')
+        settings = (kwargs.get('var_info') or {}).get('gm', {})
+        bounds = np.asarray(settings.get('supp', gm['supp']))
+        if (bounds.shape != (2,) or bounds.dtype.kind not in 'iuf' or
+                not np.isfinite(bounds).all() or not 0 < bounds[0] < bounds[1]):
+            raise ValueError('gm support must have two finite, positive, increasing bounds.')
+        super().__init__(**_contribute(kwargs, factors={'CcMode': 'GmFitConst'}, variables={
+            'gm': gm,
+            'C': _variable(r'$C_i$', (0, 1000), 200, r'$\mu$mol CO$_2$ mol$^{-1}$ air',
+                           'Measured intercellular CO2 mole fraction')},
+            parameters=('gm',), estimable=('gm',)))
+        if np.ndim(self.gm) != 0:
+            raise ValueError('gm must be scalar.')
+        _nonnegative(self.gm, 'gm', positive=True)
+
+
+class LightHyperbola:
+    def __init__(self, **kwargs):
+        super().__init__(**_contribute(kwargs, variables={
+            'Jmax': _variable(r'$J_{max}$', (0., 300), 200, r'$\mu$mol m$^{-2}$ s$^{-1}$',
+                              'Maximum electron transport capacity')},
+            parameters=('Jmax',), estimable=('Jmax',)))
+
+
+class JLightNRH(LightHyperbola):
     def __init__(self, **kwargs):
         super().__init__(**_contribute(kwargs, factors={'JMode': 'JLightNRH'}, variables={
-            'Jmax': _variable(r'$J_{max}$', (0., 300), 200, r'$\mu$mol m$^{-2}$ s$^{-1}$',
-                              'Maximum electron transport capacity'),
             'th': _variable(r'$\theta$', (0., 1), .85, '', 'NRH curvature factor')},
-            parameters=('Jmax', 'th'), estimable=('Jmax', 'th')))
+            parameters=('th',), estimable=('th',)))
 
     def J(self, I, al=None, Jmax=None, th=None):
         """Stable smaller NRH root, including RH (th=0) and zero capacity.
@@ -353,9 +408,7 @@ class JLightNRH(CcEqualsCi):
         return low * (2 / (1 + ratio + np.sqrt((1-ratio)**2 + 4*(1-th)*ratio)))
 
 
-class AlphaLumped(JLightNRH):
-    default_parameters = ('Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp')
-
+class AlphaLumped:
     def __init__(self, **kwargs):
         super().__init__(**_contribute(kwargs, factors={'AlphaMode': 'AlphaLumped'}, variables={
             'al': _variable(r'$\alpha$', (0., 1.), .35, '',
@@ -398,6 +451,17 @@ class RubiscoKinetics:
                 raise ValueError(f'{name} must be scalar.')
             _nonnegative(value, name, positive=name in ('Kc_P25', 'Ko_P25', 'O_ref'))
 
+    def TempResponse(self, P25, E, T=25):
+        """25 C-normalized Arrhenius; E in J/mol, T in C, no unit conversions."""
+        T = np.asarray(T, dtype=float)
+        if not np.isfinite(T).all() or np.any(T <= -K_C):
+            raise ValueError('T must be finite and above absolute zero (-273.15 C).')
+        with np.errstate(over='ignore', invalid='ignore'):
+            value = P25 * exp(E/R * (1/298.15 - 1/(T+K_C)))
+        if not np.isfinite(value).all():
+            raise ValueError('Arrhenius response is nonfinite for the supplied T, P25 and E.')
+        return value
+
     def Kinetics(self, T, O):
         self._validate_kinetics()
         O = _nonnegative(O, 'O')
@@ -415,6 +479,7 @@ class RubiscoKinetics:
             'source': self.kinetics_source, 'temperature_reference': {'value': 25., 'units': 'degC'},
             'oxygen_reference': {'value': self.O_ref, 'units': 'mmol/mol'},
             'constants': {name + '_P25': {'value': getattr(self, name + '_P25'),
+                           'ref_val': self.var_info[name + '_P25']['ref_val'],
                            'units': self.var_info[name + '_P25']['units'],
                            'inferred': name + '_P25' in self.par} for name in self.kinetic_names},
             'fixed_activation_energies': {name + '_E': {'value': getattr(self, name + '_E'),
@@ -425,12 +490,12 @@ class RubiscoKinetics:
         return metadata
 
 
-class LitTemp(RubiscoKinetics, AlphaLumped):
+class LitTemp(RubiscoKinetics):
     def __init__(self, **kwargs):
         super().__init__(**_contribute(kwargs, factors={'KineticsMode': 'LitTemp'}))
 
 
-class InferConstants(RubiscoKinetics, AlphaLumped):
+class InferConstants(RubiscoKinetics):
     def __init__(self, **kwargs):
         super().__init__(**_contribute(kwargs, factors={'KineticsMode': 'InferConstants'},
                                       estimable=('Kc_P25', 'Ko_P25', 'Gs_P25')))
@@ -447,24 +512,51 @@ class PRClosed:
     def Aj(self, C, O, Gs, J, Rd):
         return self._divide(J*(C-Gs), 4*C+8*Gs, 'Aj') - Rd
 
-    def Ap(self, Tp, Rd):
+    def Ap(self, Tp, Rd, *, Cc=None, Gs=None):
         return 3*Tp - Rd
 
+    def _cc_with_export(self, ci, Gs, J, rubisco_cc, quadratic_cc, constant_cc):
+        """Combine the Rubisco intersection with the closed-path Aj and Ap intersections."""
+        light_cc = np.where(Gs == 0, constant_cc(ci, J / 4 - self.Rd),
+                            quadratic_cc(J / 4, 2 * Gs))
+        tpu_cc = constant_cc(ci, self.Ap(self.Tp, self.Rd))
+        # Fick's flux decreases with Cc: the largest closed-path intersection limits assimilation.
+        return np.maximum(np.maximum(rubisco_cc, light_cc), tpu_cc)
 
-class GEX_018(PRClosed, LitTemp):
+
+class GEX_018(PRClosed, LitTemp, AlphaLumped, JLightNRH, CcEqualsCi):
     """Canonical GEX-018: fixed reference kinetics and fixed activation energies."""
     model_id = 'GEX-018'
     is_canonical = True
     default_parameters = ('Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp')
 
 
-class GEX_020(PRClosed, InferConstants):
+class GEX_020(PRClosed, InferConstants, AlphaLumped, JLightNRH, CcEqualsCi):
     """GEX-020."""
     model_id = 'GEX-020'
     default_parameters = ('Vmax', 'Rd', 'al', 'th', 'Jmax', 'Tp', 'Kc_P25', 'Ko_P25', 'Gs_P25')
 
 
-MODEL_REGISTRY = {'GEX-018': GEX_018, 'GEX-020': GEX_020}
+class GEX_068(PRClosed, InferConstants, AlphaLumped, JLightNRH, GmFitConst):
+    """GEX-068: infer constant mesophyll conductance and Cc-based reference kinetics."""
+    model_id = 'GEX-068'
+    default_parameters = GEX_020.default_parameters + ('gm',)
+
+    def __init__(self, *, kinetics_source=None, **kwargs):
+        defaults = dict(Kc_P25=272.38, Ko_P25=165.82, Gs_P25=37.43,
+                        Kc_E=80990., Ko_E=23720., Gs_E=24460.)
+        if kinetics_source is None:
+            kinetics_source = ('Bernacchi et al. (2002), Table I, Cc-based set at nominal '
+                               '1 bar; constructor/var_info overrides are user supplied')
+        super().__init__(kinetics_source=kinetics_source, **(defaults | kwargs))
+
+    def Aj(self, C, O, Gs, J, Rd):
+        # At zero Gs the branch equals J/4 - Rd for every positive C, down to its limit at zero.
+        C = np.where((C == 0) & (Gs == 0), 1., C)
+        return super().Aj(C, O, Gs, J, Rd)
+
+
+MODEL_REGISTRY = {'GEX-018': GEX_018, 'GEX-020': GEX_020, 'GEX-068': GEX_068}
 
 
 def AnalyzePlantClassic( plant, Data, model, SimulateData=False, 
