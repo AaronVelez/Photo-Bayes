@@ -8,6 +8,7 @@ Photo-Bayes provides Bayesian inference of photosynthetic parameters using Farqu
 
 | Release | Description | Release date |
 | --- | --- | --- |
+| [v1.0.0-beta-3](https://github.com/AaronVelez/Photo-Bayes/releases/tag/v1.0.0-beta-3) | First public Beta release | 11 / Dec / 2026 |
 | [v1.0.0-beta-2](https://github.com/AaronVelez/Photo-Bayes/releases/tag/v1.0.0-beta-2) | Beta release at paper submission | 09 / Dec / 2026 |
 | [v1.0.0-beta-1](https://github.com/AaronVelez/Photo-Bayes/releases/tag/v1.0.0-beta-1) | Beta release with plotting utilities | 05 / Oct / 2026 |
 | [v1.0.0-beta-0](https://github.com/AaronVelez/Photo-Bayes/releases/tag/v1.0.0-beta-0) | Initial beta release | 24 / Sep / 2026 |
