@@ -37,3 +37,13 @@ Uriel G. Pérez-Guerrero, J. Andres Christen, Antonio Capella Kort, Horacio A. P
 The example shows how to use PhotoBayes to estimate photosynthetic parameters from photosynthesis measurements and quantify uncertainty in those estimates.
 
 **[Start here: fit one wheat plant](Example/README.md)**
+
+## Copyright / Derechos de autor
+
+**D. R. © 2026 Universidad Nacional Autónoma de México (UNAM)**
+
+Torre de Rectoría, piso 9, Ciudad Universitaria, Alcaldía Coyoacán, C.P. 04510, Ciudad de México, México.
+
+**All rights reserved.** Reproducing, modifying, or distributing the original PhotoBayes software requires prior written permission from UNAM, except as permitted by Mexico’s Federal Copyright Law.
+
+**Todos los derechos reservados.** La reproducción, modificación o distribución del software original de PhotoBayes requiere autorización previa y por escrito de la UNAM, salvo en los casos permitidos por la Ley Federal del Derecho de Autor.
